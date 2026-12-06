@@ -1,0 +1,13 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Zero-Trust Server-Enforced Architecture:
+    // All reads and writes go exclusively through the Express server API,
+    // which validates player session tokens, hides unrevealed answers,
+    // enforces rate limits, and protects admin credentials.
+    // Direct client reads and writes to Firestore are strictly denied.
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" fill="none">
+  <rect width="512" height="512" rx="112" fill="#07080D"/>
+  <circle cx="256" cy="256" r="196" fill="#0E111B" stroke="#F59E0B" stroke-opacity="0.22" stroke-width="4"/>
+  <!-- Crescent Moon -->
+  <path d="M272 108C190.262 108 124 174.262 124 256C124 337.738 190.262 404 272 404C313.782 404 351.515 386.688 378.414 358.842C360.836 364.828 341.988 368.08 322.38 368.08C241.09 368.08 175.19 302.18 175.19 220.89C175.19 167.262 203.902 120.339 246.84 94.545C255.025 103.32 263.36 108 272 108Z" fill="#F59E0B"/>
+  <!-- Clock ticks -->
+  <circle cx="288" cy="146" r="8" fill="#FBBF24"/>
+  <circle cx="366" cy="256" r="7" fill="#FBBF24" fill-opacity="0.8"/>
+  <rect x="339" y="176" width="14" height="5" rx="2.5" transform="rotate(-45 339 176)" fill="#FBBF24" fill-opacity="0.7"/>
+  <!-- Midnight Hand at 12 -->
+  <path d="M288 174L295 256H281L288 174Z" fill="#FDE68A"/>
+  <circle cx="288" cy="256" r="14" fill="#07080D" stroke="#F59E0B" stroke-width="6"/>
+</svg>

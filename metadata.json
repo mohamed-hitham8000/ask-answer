@@ -1,0 +1,6 @@
+{
+  "name": "نص الليل",
+  "description": "لعبة سهرة جماعية جريئة ومضحكة مع صحابك — جاوبوا على الأسئلة سوا والإجابات تظهر كلها مرة واحدة مع شات لحظي.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

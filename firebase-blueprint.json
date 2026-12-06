@@ -1,0 +1,150 @@
+{
+  "entities": {
+    "Session": {
+      "title": "Session",
+      "description": "A party game room with isolated players, rounds, answers, reactions, votes, and chat.",
+      "type": "object",
+      "properties": {
+        "code": { "type": "string", "minLength": 5, "maxLength": 5, "pattern": "^[A-Z2-9]{5}$" },
+        "status": { "type": "string", "enum": ["lobby", "playing", "ended"] },
+        "autoStartCount": { "type": "integer" },
+        "autoStartAt": { "type": "number" },
+        "autoNextEnabled": { "type": "boolean" },
+        "createdAt": { "type": "number" },
+        "startedAt": { "type": "number" },
+        "endedAt": { "type": "number" },
+        "activeRoundId": { "type": "string", "maxLength": 128 },
+        "activeVoteId": { "type": "string", "maxLength": 128 }
+      },
+      "required": ["code", "status", "autoNextEnabled", "createdAt"]
+    },
+    "Player": {
+      "title": "Player",
+      "description": "A participant inside a specific game session.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "sessionCode": { "type": "string", "minLength": 5, "maxLength": 5 },
+        "username": { "type": "string", "minLength": 2, "maxLength": 24 },
+        "returnCodeHash": { "type": "string", "maxLength": 256 },
+        "returnCodeForAdmin": { "type": "string", "maxLength": 256 },
+        "tokenHash": { "type": "string", "maxLength": 256 },
+        "isMuted": { "type": "boolean" },
+        "isDeleted": { "type": "boolean" },
+        "joinedAt": { "type": "number" },
+        "lastSeenAt": { "type": "number" }
+      },
+      "required": ["id", "sessionCode", "username", "returnCodeHash", "isMuted", "isDeleted", "joinedAt"]
+    },
+    "Round": {
+      "title": "Round",
+      "description": "A single question round in a session.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "sessionCode": { "type": "string", "minLength": 5, "maxLength": 5 },
+        "roundNumber": { "type": "integer" },
+        "question": { "type": "string", "minLength": 3, "maxLength": 400 },
+        "source": { "type": "string", "enum": ["gemini", "custom"] },
+        "status": { "type": "string", "enum": ["draft", "active", "revealed"] },
+        "createdAt": { "type": "number" },
+        "publishedAt": { "type": "number" },
+        "deadlineAt": { "type": "number" },
+        "revealedAt": { "type": "number" },
+        "revealReason": { "type": "string", "enum": ["all_answered", "timeout"] },
+        "autoNextAt": { "type": "number" }
+      },
+      "required": ["id", "sessionCode", "roundNumber", "question", "source", "status", "createdAt"]
+    },
+    "Answer": {
+      "title": "Answer",
+      "description": "A player's single immutable answer for a round (kept secret server-side until reveal).",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "sessionCode": { "type": "string", "minLength": 5, "maxLength": 5 },
+        "roundId": { "type": "string", "maxLength": 128 },
+        "playerId": { "type": "string", "maxLength": 128 },
+        "username": { "type": "string", "maxLength": 24 },
+        "text": { "type": "string", "minLength": 1, "maxLength": 500 },
+        "submittedAt": { "type": "number" },
+        "isLate": { "type": "boolean" }
+      },
+      "required": ["id", "sessionCode", "roundId", "playerId", "username", "text", "submittedAt"]
+    },
+    "Reaction": {
+      "title": "Reaction",
+      "description": "One emoji reaction per player per answer after reveal.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "sessionCode": { "type": "string", "minLength": 5, "maxLength": 5 },
+        "roundId": { "type": "string", "maxLength": 128 },
+        "answerId": { "type": "string", "maxLength": 128 },
+        "playerId": { "type": "string", "maxLength": 128 },
+        "emoji": { "type": "string", "enum": ["😂", "🔥", "😳"] },
+        "createdAt": { "type": "number" }
+      },
+      "required": ["id", "sessionCode", "roundId", "answerId", "playerId", "emoji", "createdAt"]
+    },
+    "ChatMessage": {
+      "title": "ChatMessage",
+      "description": "Realtime text message inside a session's group chat.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "sessionCode": { "type": "string", "minLength": 5, "maxLength": 5 },
+        "playerId": { "type": "string", "maxLength": 128 },
+        "username": { "type": "string", "maxLength": 24 },
+        "text": { "type": "string", "minLength": 1, "maxLength": 500 },
+        "createdAt": { "type": "number" }
+      },
+      "required": ["id", "sessionCode", "playerId", "username", "text", "createdAt"]
+    },
+    "EndVote": {
+      "title": "EndVote",
+      "description": "A session-wide 'خلاص' vote to end the game early.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "sessionCode": { "type": "string", "minLength": 5, "maxLength": 5 },
+        "requesterId": { "type": "string", "maxLength": 128 },
+        "requesterName": { "type": "string", "maxLength": 24 },
+        "status": { "type": "string", "enum": ["active", "passed", "failed"] },
+        "createdAt": { "type": "number" },
+        "expiresAt": { "type": "number" }
+      },
+      "required": ["id", "sessionCode", "requesterId", "requesterName", "status", "createdAt", "expiresAt"]
+    }
+  },
+  "firestore": {
+    "/midnight_sessions/{sessionCode}": {
+      "schema": { "$ref": "#/entities/Session" },
+      "description": "Top-level party session rooms."
+    },
+    "/midnight_sessions/{sessionCode}/players/{playerId}": {
+      "schema": { "$ref": "#/entities/Player" },
+      "description": "Players belonging exclusively to a session."
+    },
+    "/midnight_sessions/{sessionCode}/rounds/{roundId}": {
+      "schema": { "$ref": "#/entities/Round" },
+      "description": "Question rounds for a session."
+    },
+    "/midnight_sessions/{sessionCode}/answers/{answerId}": {
+      "schema": { "$ref": "#/entities/Answer" },
+      "description": "Player answers for rounds, enforced private until reveal on server."
+    },
+    "/midnight_sessions/{sessionCode}/reactions/{reactionId}": {
+      "schema": { "$ref": "#/entities/Reaction" },
+      "description": "Emoji reactions on revealed answers."
+    },
+    "/midnight_sessions/{sessionCode}/chat/{messageId}": {
+      "schema": { "$ref": "#/entities/ChatMessage" },
+      "description": "Group chat messages for a session."
+    },
+    "/midnight_sessions/{sessionCode}/votes/{voteId}": {
+      "schema": { "$ref": "#/entities/EndVote" },
+      "description": "End-game 'خلاص' votes for a session."
+    }
+  }
+}
