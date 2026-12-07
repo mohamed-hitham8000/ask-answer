@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { ArrowRight, Check, Copy, KeyRound, ShieldCheck, Sparkles, Users } from 'lucide-react';
+import { ArrowRight, BookOpen, Check, Copy, KeyRound, ShieldCheck, Sparkles, Users } from 'lucide-react';
 import { motion } from 'motion/react';
 import {
   ReturnCodeRequiredError,
@@ -128,13 +128,16 @@ export const PlayerJoinView: React.FC<PlayerJoinViewProps> = ({ onJoined, onGoAd
         </div>
       </header>
 
-      <main className="relative z-10 w-full max-w-[480px] mx-auto px-4 py-6 flex-1 flex flex-col justify-center">
-        <motion.div
-          initial={{ opacity: 0, y: 12 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.25 }}
-          className="rounded-3xl bg-[#0E111A]/95 border border-white/10 p-6 sm:p-7 shadow-2xl space-y-6"
-        >
+      <main className="relative z-10 w-full max-w-6xl mx-auto px-4 py-6 flex-1 flex flex-col justify-center">
+        <div className="w-full grid grid-cols-1 lg:grid-cols-[1fr_minmax(0,480px)_1fr] items-center gap-6">
+          <div className="hidden lg:block" aria-hidden="true" />
+
+          <motion.div
+            initial={{ opacity: 0, y: 12 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.25 }}
+            className="w-full max-w-[480px] mx-auto rounded-3xl bg-[#0E111A]/95 border border-white/10 p-6 sm:p-7 shadow-2xl space-y-6"
+          >
           <div className="flex flex-col items-center text-center space-y-3">
             <BrandLogo size="lg" />
             <div>
@@ -325,7 +328,77 @@ export const PlayerJoinView: React.FC<PlayerJoinViewProps> = ({ onJoined, onGoAd
               </button>
             </div>
           )}
-        </motion.div>
+          </motion.div>
+
+          <motion.aside
+            initial={{ opacity: 0, y: 12 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.3, delay: 0.05 }}
+            aria-label="دليل سريع للعبة"
+            className="w-full max-w-[480px] mx-auto lg:max-w-[300px] lg:mr-auto lg:ml-0 rounded-3xl bg-[#0E111A]/90 border border-white/10 p-5 sm:p-6 shadow-2xl space-y-4"
+          >
+            <div className="flex items-center gap-2.5 border-b border-white/10 pb-3">
+              <div className="w-9 h-9 rounded-xl bg-amber-500/15 border border-amber-500/30 text-amber-400 flex items-center justify-center shrink-0">
+                <BookOpen className="w-4 h-4" />
+              </div>
+              <div>
+                <h2 className="font-display text-sm font-extrabold text-[#F4F1EA]">
+                  دليل سريع للعبة
+                </h2>
+                <p className="text-[11px] text-slate-400">ازاي تلعبوا في 3 خطوات</p>
+              </div>
+            </div>
+
+            <ol className="space-y-3.5 text-xs leading-relaxed">
+              <li className="flex items-start gap-2.5">
+                <span className="w-6 h-6 rounded-lg bg-amber-500/15 text-amber-400 font-mono font-bold text-xs flex items-center justify-center shrink-0 mt-0.5 tabular-nums">
+                  1
+                </span>
+                <div>
+                  <div className="font-bold text-slate-200">خد كود الغرفة</div>
+                  <p className="text-slate-400 mt-0.5">
+                    اكتب الكود المكون من 5 حروف واختار اسمك، واحفظ كود الرجوع المكون من 4 أرقام.
+                  </p>
+                </div>
+              </li>
+
+              <li className="flex items-start gap-2.5">
+                <span className="w-6 h-6 rounded-lg bg-amber-500/15 text-amber-400 font-mono font-bold text-xs flex items-center justify-center shrink-0 mt-0.5 tabular-nums">
+                  2
+                </span>
+                <div>
+                  <div className="font-bold text-slate-200">جاوب في سرك</div>
+                  <p className="text-slate-400 mt-0.5">
+                    الأسئلة بتظهر للكل في نفس اللحظة، ومعاكم 6 دقايق من أول إجابة من غير ما حد يشوف كلام التاني.
+                  </p>
+                </div>
+              </li>
+
+              <li className="flex items-start gap-2.5">
+                <span className="w-6 h-6 rounded-lg bg-amber-500/15 text-amber-400 font-mono font-bold text-xs flex items-center justify-center shrink-0 mt-0.5 tabular-nums">
+                  3
+                </span>
+                <div>
+                  <div className="font-bold text-slate-200">كشف الإجابات والشات</div>
+                  <p className="text-slate-400 mt-0.5">
+                    أول ما الكل يجاوب الإجابات بتنزل مع بعض وتقدروا تتفاعلوا بـ 😂 🔥 😳 وتدردشوا في الشات.
+                  </p>
+                </div>
+              </li>
+            </ol>
+
+            <div className="pt-3 border-t border-white/10 space-y-1.5 text-[11px] text-slate-400">
+              <div className="flex items-center justify-between">
+                <span>بنك الأسئلة الجاهزة</span>
+                <span className="font-mono font-bold text-amber-400 tabular-nums">150+ سؤال</span>
+              </div>
+              <div className="flex items-center justify-between">
+                <span>التصنيفات</span>
+                <span className="text-slate-300">خفيف · محرج · صراحة · نص الليل</span>
+              </div>
+            </div>
+          </motion.aside>
+        </div>
       </main>
 
       <footer className="relative z-10 text-center py-4 px-4 text-xs text-slate-500">
