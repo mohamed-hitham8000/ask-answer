@@ -1,30 +1,16 @@
-import React, { useState } from 'react';
+import React from 'react';
 
 interface BrandLogoProps {
   size?: 'sm' | 'md' | 'lg';
 }
 
 export const BrandLogo: React.FC<BrandLogoProps> = ({ size = 'md' }) => {
-  const [imgFailed, setImgFailed] = useState(false);
-
   const dims =
     size === 'sm' ? 'w-8 h-8 rounded-lg' : size === 'lg' ? 'w-16 h-16 rounded-2xl' : 'w-10 h-10 rounded-xl';
 
-  if (!imgFailed) {
-    return (
-      <img
-        src="/src/assets/images/midnight_moon_icon_1796578957139.jpg"
-        alt="شعار نص الليل"
-        referrerPolicy="no-referrer"
-        onError={() => setImgFailed(true)}
-        className={`${dims} object-cover border border-amber-500/25 shrink-0`}
-      />
-    );
-  }
-
   return (
     <div
-      className={`${dims} bg-[#0E111A] border border-amber-500/30 flex items-center justify-center shrink-0`}
+      className={`${dims} bg-[#131724] border border-amber-500/25 flex items-center justify-center shrink-0 shadow-inner`}
       aria-hidden="true"
     >
       <svg viewBox="0 0 64 64" className="w-3/4 h-3/4" fill="none">

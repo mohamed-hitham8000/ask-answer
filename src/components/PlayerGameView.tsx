@@ -257,7 +257,10 @@ export const PlayerGameView: React.FC<PlayerGameViewProps> = ({
                 type="button"
                 onClick={() => void copyRoomCode()}
                 title="نسخ كود الجلسة"
-                className="font-mono text-xs font-bold text-amber-400 hover:text-amber-300 tracking-wider cursor-pointer tabular-nums"
+                dir={codeCopied ? 'rtl' : 'ltr'}
+                className={`text-xs font-bold text-amber-400 hover:text-amber-300 cursor-pointer tabular-nums ${
+                  codeCopied ? '' : 'font-mono tracking-wider'
+                }`}
               >
                 {codeCopied ? 'اتنسخ!' : session.code}
               </button>

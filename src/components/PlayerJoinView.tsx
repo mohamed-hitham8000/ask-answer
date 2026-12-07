@@ -105,8 +105,12 @@ export const PlayerJoinView: React.FC<PlayerJoinViewProps> = ({ onJoined, onGoAd
       </div>
 
       <header className="relative z-10 w-full max-w-4xl mx-auto px-4 py-4 flex items-center justify-between gap-4">
-        <div className="flex items-center gap-3">
-          <BrandLogo size="sm" />
+        <div className="flex items-center gap-2.5">
+          <img
+            src="/assets/aistudio/43d4c39c-b754-4973-8d7b-fbad138d3a67_055c2323.webp"
+            alt="Mohamed Hitham Game Studio"
+            className="w-11 h-11 sm:w-12 sm:h-12 object-contain shrink-0"
+          />
           <span className="font-display text-lg font-extrabold text-[#F4F1EA] whitespace-nowrap">
             نص الليل
           </span>
@@ -134,7 +138,7 @@ export const PlayerJoinView: React.FC<PlayerJoinViewProps> = ({ onJoined, onGoAd
           <div className="flex flex-col items-center text-center space-y-3">
             <BrandLogo size="lg" />
             <div>
-              <h1 className="font-display text-3xl font-extrabold text-[#F4F1EA] tracking-tight">
+              <h1 className="font-display text-3xl font-extrabold text-[#F4F1EA]">
                 نص الليل
               </h1>
               <p className="text-sm text-slate-400 mt-1 max-w-xs mx-auto leading-relaxed">
@@ -161,7 +165,7 @@ export const PlayerJoinView: React.FC<PlayerJoinViewProps> = ({ onJoined, onGoAd
                   }}
                   placeholder="A7K2M"
                   autoComplete="off"
-                  className="w-full min-h-[56px] rounded-2xl bg-[#131724] border border-white/15 px-4 text-center font-mono text-2xl font-bold tracking-[0.3em] text-amber-400 placeholder:text-slate-600 focus:outline-none focus:border-amber-500"
+                  className="w-full h-14 rounded-2xl bg-[#131724] border border-white/15 px-4 py-0 leading-none text-center font-mono text-2xl font-bold tracking-[0.25em] indent-[0.25em] text-amber-400 placeholder:text-slate-600 focus:outline-none focus:border-amber-500"
                 />
                 <p className="text-xs text-slate-400">
                   خد الكود المكون من 5 حروف أو أرقام من مضيف السهرة.
@@ -257,7 +261,7 @@ export const PlayerJoinView: React.FC<PlayerJoinViewProps> = ({ onJoined, onGoAd
                     value={returnCodeInput}
                     onChange={(e) => setReturnCodeInput(e.target.value.replace(/\D/g, ''))}
                     placeholder="1234"
-                    className="w-full min-h-[52px] rounded-2xl bg-[#131724] border border-amber-500/40 px-4 text-center font-mono text-2xl font-bold tracking-[0.4em] text-amber-400 focus:outline-none focus:border-amber-500"
+                    className="w-full h-14 rounded-2xl bg-[#131724] border border-amber-500/40 px-4 py-0 leading-none text-center font-mono text-2xl font-bold tracking-[0.35em] indent-[0.35em] text-amber-400 focus:outline-none focus:border-amber-500"
                   />
                   <p className="text-xs text-slate-400">
                     لو نسيت الكود، اطلبه من الأدمن أو خليه يجددهولك.
