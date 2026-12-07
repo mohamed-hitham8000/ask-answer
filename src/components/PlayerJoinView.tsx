@@ -103,12 +103,12 @@ export const PlayerJoinView: React.FC<PlayerJoinViewProps> = ({ onJoined, onGoAd
         <div className="absolute inset-0 bg-gradient-to-b from-[#07080D]/80 via-[#07080D]/90 to-[#07080D]" />
       </div>
 
-      <header className="relative z-10 w-full max-w-4xl mx-auto px-4 py-4 flex items-center justify-between gap-4">
-        <div className="flex items-center gap-2.5">
+      <header className="relative z-10 w-full max-w-6xl mx-auto px-4 py-3 flex items-center justify-between gap-4">
+        <div className="flex items-center gap-3">
           <img
             src="/assets/aistudio/43d4c39c-b754-4973-8d7b-fbad138d3a67_055c2323.webp"
             alt="Mohamed Hitham Game Studio"
-            className="w-11 h-11 sm:w-12 sm:h-12 object-contain shrink-0"
+            className="w-14 h-14 sm:w-16 sm:h-16 object-contain shrink-0 drop-shadow-[0_2px_10px_rgba(0,0,0,0.65)]"
           />
           <span className="font-display text-lg font-extrabold text-[#F4F1EA] whitespace-nowrap">
             نص الليل
@@ -127,7 +127,7 @@ export const PlayerJoinView: React.FC<PlayerJoinViewProps> = ({ onJoined, onGoAd
         </div>
       </header>
 
-      <main className="relative z-10 w-full max-w-6xl mx-auto px-4 py-6 flex-1 flex flex-col justify-center">
+      <main className="relative z-10 w-full max-w-6xl mx-auto px-4 py-4 flex-1 flex flex-col justify-center">
         <div className="w-full grid grid-cols-1 min-[900px]:grid-cols-[1fr_minmax(0,440px)_1fr] items-center gap-5">
           <div className="hidden min-[900px]:block" aria-hidden="true" />
 
@@ -135,13 +135,13 @@ export const PlayerJoinView: React.FC<PlayerJoinViewProps> = ({ onJoined, onGoAd
             initial={{ opacity: 0, y: 12 }}
             animate={{ opacity: 1, y: 0 }}
             transition={{ duration: 0.25 }}
-            className="w-full max-w-[440px] mx-auto rounded-3xl bg-[#0E111A]/95 border border-white/10 p-6 sm:p-7 shadow-2xl space-y-6"
+            className="w-full max-w-[440px] mx-auto rounded-3xl bg-[#0E111A]/95 border border-white/10 p-5 sm:p-6 shadow-2xl space-y-4"
           >
-          <div className="flex flex-col items-center text-center space-y-3">
+          <div className="flex flex-col items-center text-center space-y-2">
             <img
               src="/assets/aistudio/43d4c39c-b754-4973-8d7b-fbad138d3a67_055c2323.webp"
               alt="Mohamed Hitham Game Studio"
-              className="w-24 h-24 object-contain drop-shadow-[0_4px_16px_rgba(0,0,0,0.65)]"
+              className="w-40 h-40 sm:w-44 sm:h-44 object-contain drop-shadow-[0_6px_22px_rgba(0,0,0,0.75)]"
             />
             <div>
               <h1 className="font-display text-3xl font-extrabold text-[#F4F1EA]">
