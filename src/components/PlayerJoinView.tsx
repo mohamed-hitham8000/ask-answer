@@ -7,7 +7,6 @@ import {
   joinRoom,
   type SavedPlayerSession,
 } from '../lib/gameService';
-import { BrandLogo } from './BrandLogo';
 import { PWAInstallButton } from './PWAInstallButton';
 
 interface PlayerJoinViewProps {
@@ -129,17 +128,21 @@ export const PlayerJoinView: React.FC<PlayerJoinViewProps> = ({ onJoined, onGoAd
       </header>
 
       <main className="relative z-10 w-full max-w-6xl mx-auto px-4 py-6 flex-1 flex flex-col justify-center">
-        <div className="w-full grid grid-cols-1 lg:grid-cols-[1fr_minmax(0,480px)_1fr] items-center gap-6">
-          <div className="hidden lg:block" aria-hidden="true" />
+        <div className="w-full grid grid-cols-1 min-[900px]:grid-cols-[1fr_minmax(0,440px)_1fr] items-center gap-5">
+          <div className="hidden min-[900px]:block" aria-hidden="true" />
 
           <motion.div
             initial={{ opacity: 0, y: 12 }}
             animate={{ opacity: 1, y: 0 }}
             transition={{ duration: 0.25 }}
-            className="w-full max-w-[480px] mx-auto rounded-3xl bg-[#0E111A]/95 border border-white/10 p-6 sm:p-7 shadow-2xl space-y-6"
+            className="w-full max-w-[440px] mx-auto rounded-3xl bg-[#0E111A]/95 border border-white/10 p-6 sm:p-7 shadow-2xl space-y-6"
           >
           <div className="flex flex-col items-center text-center space-y-3">
-            <BrandLogo size="lg" />
+            <img
+              src="/assets/aistudio/43d4c39c-b754-4973-8d7b-fbad138d3a67_055c2323.webp"
+              alt="Mohamed Hitham Game Studio"
+              className="w-24 h-24 object-contain drop-shadow-[0_4px_16px_rgba(0,0,0,0.65)]"
+            />
             <div>
               <h1 className="font-display text-3xl font-extrabold text-[#F4F1EA]">
                 نص الليل
@@ -335,7 +338,7 @@ export const PlayerJoinView: React.FC<PlayerJoinViewProps> = ({ onJoined, onGoAd
             animate={{ opacity: 1, y: 0 }}
             transition={{ duration: 0.3, delay: 0.05 }}
             aria-label="دليل سريع للعبة"
-            className="w-full max-w-[480px] mx-auto lg:max-w-[300px] lg:mr-auto lg:ml-0 rounded-3xl bg-[#0E111A]/90 border border-white/10 p-5 sm:p-6 shadow-2xl space-y-4"
+            className="w-full max-w-[440px] mx-auto min-[900px]:max-w-[270px] min-[900px]:mr-auto min-[900px]:ml-0 rounded-3xl bg-[#0E111A]/90 border border-white/10 p-5 shadow-2xl space-y-4"
           >
             <div className="flex items-center gap-2.5 border-b border-white/10 pb-3">
               <div className="w-9 h-9 rounded-xl bg-amber-500/15 border border-amber-500/30 text-amber-400 flex items-center justify-center shrink-0">
