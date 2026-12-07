@@ -4,7 +4,7 @@ import type { ReactionEmoji, SanitizedRound } from '../types';
 
 interface ArchiveViewProps {
   rounds: SanitizedRound[];
-  onReact?: (answerId: string, emoji: ReactionEmoji) => Promise<void>;
+  onReact?: (roundId: string, answerId: string, emoji: ReactionEmoji) => Promise<void>;
   reactingId?: string | null;
 }
 
@@ -87,7 +87,7 @@ export const ArchiveView: React.FC<ArchiveViewProps> = ({ rounds, onReact, react
                           key={emoji}
                           type="button"
                           disabled={reactingId === ans.id}
-                          onClick={() => void onReact(ans.id, emoji)}
+                          onClick={() => void onReact(round.id, ans.id, emoji)}
                           className={`min-h-[36px] px-2.5 rounded-xl border text-xs font-medium inline-flex items-center gap-1.5 transition-colors cursor-pointer tabular-nums ${
                             active
                               ? 'bg-amber-500/20 border-amber-500/60 text-amber-200'

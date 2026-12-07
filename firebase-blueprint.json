@@ -1,8 +1,8 @@
 {
   "entities": {
-    "Session": {
-      "title": "Session",
-      "description": "A party game room with isolated players, rounds, answers, reactions, votes, and chat.",
+    "Room": {
+      "title": "Room",
+      "description": "A party game room in the rooms collection.",
       "type": "object",
       "properties": {
         "code": { "type": "string", "minLength": 5, "maxLength": 5, "pattern": "^[A-Z2-9]{5}$" },
@@ -20,49 +20,50 @@
     },
     "Player": {
       "title": "Player",
-      "description": "A participant inside a specific game session.",
+      "description": "A player inside a specific game room.",
       "type": "object",
       "properties": {
         "id": { "type": "string", "maxLength": 128 },
-        "sessionCode": { "type": "string", "minLength": 5, "maxLength": 5 },
+        "roomCode": { "type": "string", "minLength": 5, "maxLength": 5 },
         "username": { "type": "string", "minLength": 2, "maxLength": 24 },
-        "returnCodeHash": { "type": "string", "maxLength": 256 },
-        "returnCodeForAdmin": { "type": "string", "maxLength": 256 },
-        "tokenHash": { "type": "string", "maxLength": 256 },
+        "usernameLower": { "type": "string", "minLength": 2, "maxLength": 24 },
+        "returnCode": { "type": "string", "minLength": 4, "maxLength": 4 },
         "isMuted": { "type": "boolean" },
         "isDeleted": { "type": "boolean" },
         "joinedAt": { "type": "number" },
-        "lastSeenAt": { "type": "number" }
+        "lastSeenAt": { "type": "number" },
+        "lastVoteRequestedAt": { "type": "number" }
       },
-      "required": ["id", "sessionCode", "username", "returnCodeHash", "isMuted", "isDeleted", "joinedAt"]
+      "required": ["id", "roomCode", "username", "usernameLower", "returnCode", "isMuted", "isDeleted", "joinedAt"]
     },
     "Round": {
       "title": "Round",
-      "description": "A single question round in a session.",
+      "description": "A question round in a room sourced from the local question bank or custom host input.",
       "type": "object",
       "properties": {
         "id": { "type": "string", "maxLength": 128 },
-        "sessionCode": { "type": "string", "minLength": 5, "maxLength": 5 },
+        "roomCode": { "type": "string", "minLength": 5, "maxLength": 5 },
         "roundNumber": { "type": "integer" },
         "question": { "type": "string", "minLength": 3, "maxLength": 400 },
-        "source": { "type": "string", "enum": ["gemini", "custom"] },
+        "category": { "type": "string", "maxLength": 32 },
+        "source": { "type": "string", "enum": ["bank", "custom"] },
         "status": { "type": "string", "enum": ["draft", "active", "revealed"] },
         "createdAt": { "type": "number" },
         "publishedAt": { "type": "number" },
         "deadlineAt": { "type": "number" },
         "revealedAt": { "type": "number" },
-        "revealReason": { "type": "string", "enum": ["all_answered", "timeout"] },
+        "revealReason": { "type": "string", "maxLength": 32 },
         "autoNextAt": { "type": "number" }
       },
-      "required": ["id", "sessionCode", "roundNumber", "question", "source", "status", "createdAt"]
+      "required": ["id", "roomCode", "roundNumber", "question", "category", "source", "status", "createdAt"]
     },
     "Answer": {
       "title": "Answer",
-      "description": "A player's single immutable answer for a round (kept secret server-side until reveal).",
+      "description": "A player's answer for a round.",
       "type": "object",
       "properties": {
         "id": { "type": "string", "maxLength": 128 },
-        "sessionCode": { "type": "string", "minLength": 5, "maxLength": 5 },
+        "roomCode": { "type": "string", "minLength": 5, "maxLength": 5 },
         "roundId": { "type": "string", "maxLength": 128 },
         "playerId": { "type": "string", "maxLength": 128 },
         "username": { "type": "string", "maxLength": 24 },
@@ -70,81 +71,113 @@
         "submittedAt": { "type": "number" },
         "isLate": { "type": "boolean" }
       },
-      "required": ["id", "sessionCode", "roundId", "playerId", "username", "text", "submittedAt"]
+      "required": ["id", "roomCode", "roundId", "playerId", "username", "text", "submittedAt", "isLate"]
     },
     "Reaction": {
       "title": "Reaction",
-      "description": "One emoji reaction per player per answer after reveal.",
+      "description": "An emoji reaction on a revealed answer.",
       "type": "object",
       "properties": {
         "id": { "type": "string", "maxLength": 128 },
-        "sessionCode": { "type": "string", "minLength": 5, "maxLength": 5 },
+        "roomCode": { "type": "string", "minLength": 5, "maxLength": 5 },
         "roundId": { "type": "string", "maxLength": 128 },
         "answerId": { "type": "string", "maxLength": 128 },
         "playerId": { "type": "string", "maxLength": 128 },
         "emoji": { "type": "string", "enum": ["😂", "🔥", "😳"] },
         "createdAt": { "type": "number" }
       },
-      "required": ["id", "sessionCode", "roundId", "answerId", "playerId", "emoji", "createdAt"]
+      "required": ["id", "roomCode", "roundId", "answerId", "playerId", "emoji", "createdAt"]
     },
     "ChatMessage": {
       "title": "ChatMessage",
-      "description": "Realtime text message inside a session's group chat.",
+      "description": "Group chat message in a room.",
       "type": "object",
       "properties": {
         "id": { "type": "string", "maxLength": 128 },
-        "sessionCode": { "type": "string", "minLength": 5, "maxLength": 5 },
+        "roomCode": { "type": "string", "minLength": 5, "maxLength": 5 },
         "playerId": { "type": "string", "maxLength": 128 },
         "username": { "type": "string", "maxLength": 24 },
         "text": { "type": "string", "minLength": 1, "maxLength": 500 },
         "createdAt": { "type": "number" }
       },
-      "required": ["id", "sessionCode", "playerId", "username", "text", "createdAt"]
+      "required": ["id", "roomCode", "playerId", "username", "text", "createdAt"]
     },
     "EndVote": {
       "title": "EndVote",
-      "description": "A session-wide 'خلاص' vote to end the game early.",
+      "description": "A session-wide vote to finish the game early.",
       "type": "object",
       "properties": {
         "id": { "type": "string", "maxLength": 128 },
-        "sessionCode": { "type": "string", "minLength": 5, "maxLength": 5 },
+        "roomCode": { "type": "string", "minLength": 5, "maxLength": 5 },
         "requesterId": { "type": "string", "maxLength": 128 },
         "requesterName": { "type": "string", "maxLength": 24 },
         "status": { "type": "string", "enum": ["active", "passed", "failed"] },
         "createdAt": { "type": "number" },
         "expiresAt": { "type": "number" }
       },
-      "required": ["id", "sessionCode", "requesterId", "requesterName", "status", "createdAt", "expiresAt"]
+      "required": ["id", "roomCode", "requesterId", "requesterName", "status", "votes", "createdAt", "expiresAt"]
+    },
+    "AdminMeta": {
+      "title": "AdminMeta",
+      "description": "Stored admin password hash override.",
+      "type": "object",
+      "properties": {
+        "username": { "type": "string", "maxLength": 32 },
+        "passwordHash": { "type": "string", "maxLength": 128 },
+        "updatedAt": { "type": "number" }
+      },
+      "required": ["username", "passwordHash", "updatedAt"]
+    },
+    "CustomQuestion": {
+      "title": "CustomQuestion",
+      "description": "Persistent custom question added by the admin from the dashboard.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "text": { "type": "string", "minLength": 3, "maxLength": 400 },
+        "category": { "type": "string", "enum": ["light", "awkward", "bold", "midnight"] },
+        "createdAt": { "type": "number" },
+        "updatedAt": { "type": "number" }
+      },
+      "required": ["id", "text", "category", "createdAt", "updatedAt"]
     }
   },
   "firestore": {
-    "/midnight_sessions/{sessionCode}": {
-      "schema": { "$ref": "#/entities/Session" },
-      "description": "Top-level party session rooms."
+    "/rooms/{roomCode}": {
+      "schema": { "$ref": "#/entities/Room" },
+      "description": "Top-level game rooms."
     },
-    "/midnight_sessions/{sessionCode}/players/{playerId}": {
+    "/rooms/{roomCode}/players/{playerId}": {
       "schema": { "$ref": "#/entities/Player" },
-      "description": "Players belonging exclusively to a session."
+      "description": "Players belonging to a room."
     },
-    "/midnight_sessions/{sessionCode}/rounds/{roundId}": {
+    "/rooms/{roomCode}/rounds/{roundId}": {
       "schema": { "$ref": "#/entities/Round" },
-      "description": "Question rounds for a session."
+      "description": "Rounds belonging to a room."
     },
-    "/midnight_sessions/{sessionCode}/answers/{answerId}": {
+    "/rooms/{roomCode}/answers/{answerId}": {
       "schema": { "$ref": "#/entities/Answer" },
-      "description": "Player answers for rounds, enforced private until reveal on server."
+      "description": "Answers submitted in a room."
     },
-    "/midnight_sessions/{sessionCode}/reactions/{reactionId}": {
+    "/rooms/{roomCode}/reactions/{reactionId}": {
       "schema": { "$ref": "#/entities/Reaction" },
-      "description": "Emoji reactions on revealed answers."
+      "description": "Emoji reactions in a room."
     },
-    "/midnight_sessions/{sessionCode}/chat/{messageId}": {
+    "/rooms/{roomCode}/chat/{messageId}": {
       "schema": { "$ref": "#/entities/ChatMessage" },
-      "description": "Group chat messages for a session."
+      "description": "Chat messages in a room."
     },
-    "/midnight_sessions/{sessionCode}/votes/{voteId}": {
+    "/rooms/{roomCode}/votes/{voteId}": {
       "schema": { "$ref": "#/entities/EndVote" },
-      "description": "End-game 'خلاص' votes for a session."
+      "description": "End-game votes in a room."
+    },
+    "/rooms_meta/admin": {
+      "schema": { "$ref": "#/entities/AdminMeta" },
+      "description": "Admin password hash metadata."
+    },
+    "/custom_questions/{questionId}": {
+      "schema": { "$ref": "#/entities/CustomQuestion" },
+      "description": "Admin-managed persistent daily questions bank."
     }
   }
 }

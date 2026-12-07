@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   Award,
   CheckCircle2,
@@ -13,7 +13,18 @@ import {
   Users,
 } from 'lucide-react';
 import { AnimatePresence, motion } from 'motion/react';
-import { ApiError, apiRequest, setInMemoryPlayerToken } from '../lib/api';
+import {
+  castEndVote,
+  clearPlayerSession,
+  getSavedAdminSession,
+  sendChatMessage,
+  startEndVote,
+  submitAnswer,
+  subscribeToPlayerRoom,
+  toggleReaction,
+  triggerAutoNextRound,
+  type SavedPlayerSession,
+} from '../lib/gameService';
 import type { PlayerSessionState, ReactionEmoji } from '../types';
 import { ArchiveView } from './ArchiveView';
 import { BrandLogo } from './BrandLogo';
@@ -21,7 +32,7 @@ import { ChatPanel } from './ChatPanel';
 import { PWAInstallButton } from './PWAInstallButton';
 
 interface PlayerGameViewProps {
-  sessionCode: string;
+  playerSession: SavedPlayerSession;
   onExit: () => void;
   onOpenAdmin?: () => void;
 }
@@ -36,11 +47,11 @@ function formatCountdown(ms: number): string {
 }
 
 export const PlayerGameView: React.FC<PlayerGameViewProps> = ({
-  sessionCode,
+  playerSession,
   onExit,
   onOpenAdmin,
 }) => {
-  const [isAdmin, setIsAdmin] = useState(false);
+  const [isAdmin] = useState(() => Boolean(getSavedAdminSession()));
   const [state, setState] = useState<PlayerSessionState | null>(null);
   const [loading, setLoading] = useState(true);
   const [fatalError, setFatalError] = useState<string | null>(null);
@@ -53,39 +64,25 @@ export const PlayerGameView: React.FC<PlayerGameViewProps> = ({
   const [votingBusy, setVotingBusy] = useState(false);
   const [codeCopied, setCodeCopied] = useState(false);
   const [nowMs, setNowMs] = useState(() => Date.now());
-  const [serverOffsetMs, setServerOffsetMs] = useState(0);
-
-  const fetchState = useCallback(async () => {
-    try {
-      const data = await apiRequest<PlayerSessionState>(`/api/sessions/${sessionCode}/state`);
-      setState(data);
-      setServerOffsetMs(data.serverTime - Date.now());
-      setFatalError(null);
-    } catch (err) {
-      if (err instanceof ApiError && (err.status === 401 || err.status === 404)) {
-        setFatalError(err.message);
-      }
-    } finally {
-      setLoading(false);
-    }
-  }, [sessionCode]);
-
-  // 2-second reliable polling
-  useEffect(() => {
-    void fetchState();
-    const poll = setInterval(() => {
-      void fetchState();
-    }, 2000);
-    return () => clearInterval(poll);
-  }, [fetchState]);
 
   useEffect(() => {
-    void apiRequest<{ authenticated: boolean }>('/api/admin/me', { authRole: 'admin' })
-      .then((res) => setIsAdmin(Boolean(res.authenticated)))
-      .catch(() => setIsAdmin(false));
-  }, []);
+    setLoading(true);
+    const unsub = subscribeToPlayerRoom(
+      playerSession.roomCode,
+      playerSession.playerId,
+      (nextState) => {
+        setState(nextState);
+        setFatalError(null);
+        setLoading(false);
+      },
+      (errMessage) => {
+        setFatalError(errMessage);
+        setLoading(false);
+      },
+    );
+    return () => unsub();
+  }, [playerSession.roomCode, playerSession.playerId]);
 
-  // Smooth 1-second local clock tick for countdowns
   useEffect(() => {
     const tick = setInterval(() => {
       setNowMs(Date.now());
@@ -93,31 +90,24 @@ export const PlayerGameView: React.FC<PlayerGameViewProps> = ({
     return () => clearInterval(tick);
   }, []);
 
-  const syncedNow = nowMs + serverOffsetMs;
-
   const autoStartSeconds = useMemo(() => {
     if (!state?.session.autoStartAt) return null;
-    return Math.max(0, Math.ceil((state.session.autoStartAt - syncedNow) / 1000));
-  }, [state?.session.autoStartAt, syncedNow]);
+    return Math.max(0, Math.ceil((state.session.autoStartAt - nowMs) / 1000));
+  }, [state?.session.autoStartAt, nowMs]);
 
   const roundDeadlineRemainingMs = useMemo(() => {
     if (!state?.currentRound?.deadlineAt || state.currentRound.status !== 'active') return null;
-    return Math.max(0, state.currentRound.deadlineAt - syncedNow);
-  }, [state?.currentRound?.deadlineAt, state?.currentRound?.status, syncedNow]);
+    return Math.max(0, state.currentRound.deadlineAt - nowMs);
+  }, [state?.currentRound?.deadlineAt, state?.currentRound?.status, nowMs]);
 
   const autoNextSeconds = useMemo(() => {
     if (!state?.currentRound?.autoNextAt || state.currentRound.status !== 'revealed') return null;
     if (!state.session.autoNextEnabled) return null;
-    return Math.max(0, Math.ceil((state.currentRound.autoNextAt - syncedNow) / 1000));
-  }, [state?.currentRound?.autoNextAt, state?.currentRound?.status, state?.session.autoNextEnabled, syncedNow]);
+    return Math.max(0, Math.ceil((state.currentRound.autoNextAt - nowMs) / 1000));
+  }, [state?.currentRound?.autoNextAt, state?.currentRound?.status, state?.session.autoNextEnabled, nowMs]);
 
-  const handleLeave = async () => {
-    try {
-      await apiRequest(`/api/sessions/${sessionCode}/leave`, { method: 'POST' });
-    } catch {
-      // Ignore network errors when leaving
-    }
-    setInMemoryPlayerToken(null);
+  const handleLeave = () => {
+    clearPlayerSession();
     onExit();
   };
 
@@ -129,11 +119,13 @@ export const PlayerGameView: React.FC<PlayerGameViewProps> = ({
     setSubmittingAnswer(true);
     setActionError(null);
     try {
-      const updated = await apiRequest<PlayerSessionState>(
-        `/api/sessions/${sessionCode}/rounds/${state.currentRound.id}/answer`,
-        { method: 'POST', body: { text: trimmed } },
+      await submitAnswer(
+        playerSession.roomCode,
+        state.currentRound.id,
+        playerSession.playerId,
+        playerSession.username,
+        trimmed,
       );
-      setState(updated);
       setAnswerText('');
     } catch (err) {
       setActionError(err instanceof Error ? err.message : 'تعذر إرسال الإجابة.');
@@ -147,11 +139,7 @@ export const PlayerGameView: React.FC<PlayerGameViewProps> = ({
     setSkippingNext(true);
     setActionError(null);
     try {
-      const updated = await apiRequest<PlayerSessionState>(
-        `/api/sessions/${sessionCode}/rounds/${state.currentRound.id}/next`,
-        { method: 'POST' },
-      );
-      setState(updated);
+      await triggerAutoNextRound(playerSession.roomCode, state.currentRound.id);
     } catch (err) {
       setActionError(err instanceof Error ? err.message : 'تعذر الانتقال للسؤال التالي.');
     } finally {
@@ -159,14 +147,17 @@ export const PlayerGameView: React.FC<PlayerGameViewProps> = ({
     }
   };
 
-  const handleReact = async (answerId: string, emoji: ReactionEmoji) => {
+  const handleReact = async (roundId: string, answerId: string, emoji: ReactionEmoji) => {
     setReactingId(answerId);
+    setActionError(null);
     try {
-      const updated = await apiRequest<PlayerSessionState>(
-        `/api/sessions/${sessionCode}/answers/${answerId}/react`,
-        { method: 'POST', body: { emoji } },
+      await toggleReaction(
+        playerSession.roomCode,
+        roundId,
+        answerId,
+        playerSession.playerId,
+        emoji,
       );
-      setState(updated);
     } catch (err) {
       setActionError(err instanceof Error ? err.message : 'تعذر تسجيل التفاعل.');
     } finally {
@@ -175,11 +166,12 @@ export const PlayerGameView: React.FC<PlayerGameViewProps> = ({
   };
 
   const handleSendChat = async (text: string) => {
-    const updated = await apiRequest<PlayerSessionState>(`/api/sessions/${sessionCode}/chat`, {
-      method: 'POST',
-      body: { text },
-    });
-    setState(updated);
+    await sendChatMessage(
+      playerSession.roomCode,
+      playerSession.playerId,
+      playerSession.username,
+      text,
+    );
   };
 
   const handleStartEndVote = async () => {
@@ -187,10 +179,7 @@ export const PlayerGameView: React.FC<PlayerGameViewProps> = ({
     setVotingBusy(true);
     setActionError(null);
     try {
-      const updated = await apiRequest<PlayerSessionState>(`/api/sessions/${sessionCode}/vote/start`, {
-        method: 'POST',
-      });
-      setState(updated);
+      await startEndVote(playerSession.roomCode, playerSession.playerId, playerSession.username);
     } catch (err) {
       setActionError(err instanceof Error ? err.message : 'تعذر بدء التصويت.');
     } finally {
@@ -203,11 +192,7 @@ export const PlayerGameView: React.FC<PlayerGameViewProps> = ({
     setVotingBusy(true);
     setActionError(null);
     try {
-      const updated = await apiRequest<PlayerSessionState>(
-        `/api/sessions/${sessionCode}/vote/${state.activeVote.id}/cast`,
-        { method: 'POST', body: { choice } },
-      );
-      setState(updated);
+      await castEndVote(playerSession.roomCode, state.activeVote.id, playerSession.playerId, choice);
     } catch (err) {
       setActionError(err instanceof Error ? err.message : 'تعذر تسجيل صوتك.');
     } finally {
@@ -217,7 +202,7 @@ export const PlayerGameView: React.FC<PlayerGameViewProps> = ({
 
   const copyRoomCode = async () => {
     try {
-      await navigator.clipboard.writeText(sessionCode);
+      await navigator.clipboard.writeText(playerSession.roomCode);
       setCodeCopied(true);
       setTimeout(() => setCodeCopied(false), 1800);
     } catch {
@@ -230,7 +215,7 @@ export const PlayerGameView: React.FC<PlayerGameViewProps> = ({
       <div className="min-h-screen bg-[#07080D] flex items-center justify-center p-6">
         <div className="text-center space-y-3">
           <BrandLogo size="lg" />
-          <p className="text-sm text-slate-400">بندخل غرفة {sessionCode}...</p>
+          <p className="text-sm text-slate-400">بندخل غرفة {playerSession.roomCode}...</p>
         </div>
       </div>
     );
@@ -246,7 +231,7 @@ export const PlayerGameView: React.FC<PlayerGameViewProps> = ({
           </h2>
           <button
             type="button"
-            onClick={onExit}
+            onClick={handleLeave}
             className="w-full min-h-[48px] rounded-2xl bg-amber-500 text-[#07080D] font-bold text-sm hover:bg-amber-400 cursor-pointer"
           >
             الرجوع للشاشة الرئيسية
@@ -261,7 +246,6 @@ export const PlayerGameView: React.FC<PlayerGameViewProps> = ({
 
   return (
     <div className="min-h-screen bg-[#07080D] text-[#F4F1EA] flex flex-col">
-      {/* Compact Sticky Top Bar (<= 15% mobile height) */}
       <header className="sticky top-0 z-30 bg-[#07080D]/90 backdrop-blur-md border-b border-white/10">
         <div className="max-w-5xl mx-auto px-3 sm:px-6 h-14 flex items-center justify-between gap-2">
           <div className="flex items-center gap-2.5 min-w-0">
@@ -323,7 +307,7 @@ export const PlayerGameView: React.FC<PlayerGameViewProps> = ({
 
             <button
               type="button"
-              onClick={() => void handleLeave()}
+              onClick={handleLeave}
               aria-label="خروج من الجلسة"
               className="min-w-[40px] min-h-[40px] rounded-xl bg-white/[0.04] text-slate-400 hover:text-white hover:bg-white/10 flex items-center justify-center transition-colors cursor-pointer"
             >
@@ -333,10 +317,8 @@ export const PlayerGameView: React.FC<PlayerGameViewProps> = ({
         </div>
       </header>
 
-      {/* Main Responsive Layout: centered 480px column + desktop side chat panel */}
       <div className="flex-1 w-full max-w-5xl mx-auto px-3 sm:px-6 py-5 pb-24 lg:pb-8 flex justify-center items-start gap-6">
         <main className="w-full max-w-[480px] space-y-4">
-          {/* Active "خلاص" Vote Banner */}
           <AnimatePresence>
             {activeVote && (
               <motion.section
@@ -395,7 +377,6 @@ export const PlayerGameView: React.FC<PlayerGameViewProps> = ({
               reactingId={reactingId}
             />
           ) : session.status === 'lobby' ? (
-            /* LOBBY STATE */
             <section className="rounded-3xl bg-[#0E111A] border border-white/10 p-6 space-y-5">
               <div className="text-center space-y-2">
                 <p className="text-xs text-slate-400">أهلاً يا {me.username} · كود الغرفة</p>
@@ -448,7 +429,6 @@ export const PlayerGameView: React.FC<PlayerGameViewProps> = ({
               </div>
             </section>
           ) : session.status === 'ended' ? (
-            /* ENDED STATE */
             <div className="space-y-5">
               <section className="rounded-3xl bg-[#0E111A] border border-amber-500/30 p-6 text-center space-y-3">
                 <h1 className="font-display text-2xl font-extrabold text-[#F4F1EA]">
@@ -459,7 +439,7 @@ export const PlayerGameView: React.FC<PlayerGameViewProps> = ({
                 </p>
                 <button
                   type="button"
-                  onClick={() => void handleLeave()}
+                  onClick={handleLeave}
                   className="min-h-[46px] px-6 rounded-2xl bg-amber-500 text-[#07080D] font-bold text-sm hover:bg-amber-400 cursor-pointer"
                 >
                   دخول جلسة تانية
@@ -468,7 +448,6 @@ export const PlayerGameView: React.FC<PlayerGameViewProps> = ({
               <ArchiveView rounds={archiveRounds} />
             </div>
           ) : !currentRound ? (
-            /* PLAYING - WAITING FOR QUESTION */
             <section className="rounded-3xl bg-[#0E111A] border border-white/10 p-7 text-center space-y-4">
               <div className="w-12 h-12 rounded-2xl bg-amber-500/12 border border-amber-500/25 flex items-center justify-center mx-auto">
                 <Clock className="w-6 h-6 text-amber-400" />
@@ -486,7 +465,6 @@ export const PlayerGameView: React.FC<PlayerGameViewProps> = ({
               </div>
             </section>
           ) : (
-            /* ACTIVE OR REVEALED ROUND */
             <motion.section
               key={currentRound.id}
               initial={{ opacity: 0, y: 8 }}
@@ -494,7 +472,6 @@ export const PlayerGameView: React.FC<PlayerGameViewProps> = ({
               transition={{ duration: 0.2 }}
               className="space-y-4"
             >
-              {/* Question Card */}
               <div className="rounded-3xl bg-[#0E111A] border border-white/10 p-6 space-y-4">
                 <div className="flex items-center justify-between gap-2 text-xs text-slate-400">
                   <div className="flex items-center gap-2">
@@ -516,7 +493,6 @@ export const PlayerGameView: React.FC<PlayerGameViewProps> = ({
                   {currentRound.question}
                 </h1>
 
-                {/* Player Answer Box (Active round) */}
                 {currentRound.status === 'active' && (
                   currentRound.myAnswer ? (
                     <div className="rounded-2xl bg-amber-500/10 border border-amber-500/30 p-4 space-y-1.5">
@@ -528,7 +504,7 @@ export const PlayerGameView: React.FC<PlayerGameViewProps> = ({
                       <p className="text-xs text-slate-400 pt-1">
                         {currentRound.deadlineAt
                           ? 'أول ما الكل يجاوب أو يخلص العداد، كل الإجابات هتظهر مع بعض.'
-                          : 'العداد هيبدأ أول ما الكل يشوف الإجابة الأولى.'}
+                          : 'العداد هيبدأ أول ما تنزل أول إجابة.'}
                       </p>
                     </div>
                   ) : (
@@ -556,7 +532,6 @@ export const PlayerGameView: React.FC<PlayerGameViewProps> = ({
                   )
                 )}
 
-                {/* Player live progress strip */}
                 {currentRound.status === 'active' && (
                   <div className="pt-2 border-t border-white/8 flex flex-wrap gap-x-3 gap-y-1 text-xs text-slate-400">
                     {players.map((p) => (
@@ -571,10 +546,8 @@ export const PlayerGameView: React.FC<PlayerGameViewProps> = ({
                 )}
               </div>
 
-              {/* REVEALED ANSWERS */}
               {currentRound.status === 'revealed' && (
                 <div className="space-y-3">
-                  {/* Auto-Next Countdown Bar */}
                   {autoNextSeconds !== null && (
                     <motion.div
                       initial={{ opacity: 0, scale: 0.98 }}
@@ -596,13 +569,6 @@ export const PlayerGameView: React.FC<PlayerGameViewProps> = ({
                     </motion.div>
                   )}
 
-                  {currentRound.autoNextError && (
-                    <div className="rounded-xl bg-amber-500/10 border border-amber-500/30 px-4 py-2.5 text-xs text-amber-200">
-                      {currentRound.autoNextError}
-                    </div>
-                  )}
-
-                  {/* Late Answer Input if revealed due to timeout and player hasn't answered */}
                   {!currentRound.myAnswer && currentRound.revealReason === 'timeout' && (
                     <form
                       onSubmit={(e) => void handleSubmitAnswer(e)}
@@ -631,7 +597,6 @@ export const PlayerGameView: React.FC<PlayerGameViewProps> = ({
                     </form>
                   )}
 
-                  {/* Revealed Answer Cards */}
                   <div className="space-y-3">
                     {currentRound.answers.map((ans, idx) => (
                       <motion.div
@@ -676,7 +641,7 @@ export const PlayerGameView: React.FC<PlayerGameViewProps> = ({
                                   key={emoji}
                                   type="button"
                                   disabled={reactingId === ans.id}
-                                  onClick={() => void handleReact(ans.id, emoji)}
+                                  onClick={() => void handleReact(currentRound.id, ans.id, emoji)}
                                   className={`min-h-[40px] px-3 rounded-xl border text-sm font-medium inline-flex items-center gap-1.5 transition-colors cursor-pointer tabular-nums ${
                                     active
                                       ? 'bg-amber-500/20 border-amber-500/60 text-amber-200'
@@ -699,7 +664,6 @@ export const PlayerGameView: React.FC<PlayerGameViewProps> = ({
           )}
         </main>
 
-        {/* Chat: Desktop Side Panel + Mobile Slide-Up Sheet */}
         <ChatPanel
           messages={chat}
           myPlayerId={me.id}

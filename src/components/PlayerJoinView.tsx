@@ -1,12 +1,17 @@
 import React, { useState } from 'react';
 import { ArrowRight, Check, Copy, KeyRound, ShieldCheck, Sparkles, Users } from 'lucide-react';
 import { motion } from 'motion/react';
-import { ApiError, apiRequest, setInMemoryPlayerToken } from '../lib/api';
+import {
+  ReturnCodeRequiredError,
+  checkRoomCode,
+  joinRoom,
+  type SavedPlayerSession,
+} from '../lib/gameService';
 import { BrandLogo } from './BrandLogo';
 import { PWAInstallButton } from './PWAInstallButton';
 
 interface PlayerJoinViewProps {
-  onJoined: (sessionCode: string) => void;
+  onJoined: (session: SavedPlayerSession) => void;
   onGoAdmin: () => void;
 }
 
@@ -22,31 +27,17 @@ export const PlayerJoinView: React.FC<PlayerJoinViewProps> = ({ onJoined, onGoAd
   const [username, setUsername] = useState('');
   const [returnCodeInput, setReturnCodeInput] = useState('');
   const [issuedReturnCode, setIssuedReturnCode] = useState<string | null>(null);
+  const [pendingSession, setPendingSession] = useState<SavedPlayerSession | null>(null);
   const [copied, setCopied] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const handleCheckCode = async (e: React.FormEvent) => {
     e.preventDefault();
-    const cleaned = code.trim().toUpperCase().replace(/[^A-Z0-9]/g, '');
-    if (cleaned.length !== 5) {
-      setError('اكتب كود الجلسة المكون من 5 حروف أو أرقام.');
-      return;
-    }
     setLoading(true);
     setError(null);
     try {
-      const res = await apiRequest<{
-        valid: boolean;
-        code: string;
-        status: string;
-        playerCount: number;
-        autoStartCount: number | null;
-      }>('/api/sessions/check', {
-        method: 'POST',
-        authRole: 'none',
-        body: { code: cleaned },
-      });
+      const res = await checkRoomCode(code);
       setSessionInfo(res);
       setCode(res.code);
       setStep('username');
@@ -59,15 +50,6 @@ export const PlayerJoinView: React.FC<PlayerJoinViewProps> = ({ onJoined, onGoAd
 
   const handleJoin = async (e: React.FormEvent) => {
     e.preventDefault();
-    const cleanName = username.trim().replace(/\s+/g, ' ');
-    if (cleanName.length < 2 || cleanName.length > 24) {
-      setError('اسمك لازم يكون بين حرفين و24 حرف.');
-      return;
-    }
-    if (cleanName.toLowerCase() === 'mohamed') {
-      setError('الاسم ده محجوز للمضيف، اختار اسم تاني.');
-      return;
-    }
     if (step === 'returnCode' && !/^\d{4}$/.test(returnCodeInput.trim())) {
       setError('كود الرجوع لازم يكون 4 أرقام.');
       return;
@@ -76,31 +58,21 @@ export const PlayerJoinView: React.FC<PlayerJoinViewProps> = ({ onJoined, onGoAd
     setLoading(true);
     setError(null);
     try {
-      const res = await apiRequest<{
-        token: string;
-        sessionCode: string;
-        playerId: string;
-        username: string;
-        returnCode: string | null;
-        isReturning: boolean;
-      }>(`/api/sessions/${code}/join`, {
-        method: 'POST',
-        authRole: 'none',
-        body: {
-          username: cleanName,
-          returnCode: step === 'returnCode' ? returnCodeInput.trim() : undefined,
-        },
-      });
+      const res = await joinRoom(
+        code,
+        username,
+        step === 'returnCode' ? returnCodeInput.trim() : undefined,
+      );
 
-      setInMemoryPlayerToken(res.token);
-      if (res.returnCode) {
-        setIssuedReturnCode(res.returnCode);
+      if (res.returnCodeShownOnce) {
+        setIssuedReturnCode(res.returnCodeShownOnce);
+        setPendingSession(res.session);
         setStep('showReturnCode');
       } else {
-        onJoined(res.sessionCode);
+        onJoined(res.session);
       }
     } catch (err) {
-      if (err instanceof ApiError && err.data.requiresReturnCode) {
+      if (err instanceof ReturnCodeRequiredError) {
         setStep('returnCode');
       }
       setError(err instanceof Error ? err.message : 'تعذر دخول الجلسة.');
@@ -122,7 +94,6 @@ export const PlayerJoinView: React.FC<PlayerJoinViewProps> = ({ onJoined, onGoAd
 
   return (
     <div className="min-h-screen relative flex flex-col justify-between bg-[#07080D] overflow-hidden">
-      {/* Atmospheric night horizon backdrop with safe scrim */}
       <div className="pointer-events-none absolute inset-0 overflow-hidden">
         <img
           src="/src/assets/images/midnight_lounge_bg_1796578957175.jpg"
@@ -133,7 +104,6 @@ export const PlayerJoinView: React.FC<PlayerJoinViewProps> = ({ onJoined, onGoAd
         <div className="absolute inset-0 bg-gradient-to-b from-[#07080D]/80 via-[#07080D]/90 to-[#07080D]" />
       </div>
 
-      {/* Top Navigation */}
       <header className="relative z-10 w-full max-w-4xl mx-auto px-4 py-4 flex items-center justify-between gap-4">
         <div className="flex items-center gap-3">
           <BrandLogo size="sm" />
@@ -154,7 +124,6 @@ export const PlayerJoinView: React.FC<PlayerJoinViewProps> = ({ onJoined, onGoAd
         </div>
       </header>
 
-      {/* Main centered mobile-first column */}
       <main className="relative z-10 w-full max-w-[480px] mx-auto px-4 py-6 flex-1 flex flex-col justify-center">
         <motion.div
           initial={{ opacity: 0, y: 12 }}
@@ -316,7 +285,7 @@ export const PlayerJoinView: React.FC<PlayerJoinViewProps> = ({ onJoined, onGoAd
             </form>
           )}
 
-          {step === 'showReturnCode' && issuedReturnCode && sessionInfo && (
+          {step === 'showReturnCode' && issuedReturnCode && pendingSession && (
             <div className="space-y-5 text-center">
               <div className="rounded-2xl bg-amber-500/10 border border-amber-500/30 p-5 space-y-3">
                 <div className="flex items-center justify-center gap-2 text-amber-300 text-sm font-bold">
@@ -344,7 +313,7 @@ export const PlayerJoinView: React.FC<PlayerJoinViewProps> = ({ onJoined, onGoAd
 
               <button
                 type="button"
-                onClick={() => onJoined(sessionInfo.code)}
+                onClick={() => onJoined(pendingSession)}
                 className="w-full min-h-[52px] rounded-2xl bg-amber-500 text-[#07080D] font-display text-base font-extrabold hover:bg-amber-400 transition-colors cursor-pointer inline-flex items-center justify-center gap-2"
               >
                 <Sparkles className="w-4 h-4" />
@@ -356,7 +325,7 @@ export const PlayerJoinView: React.FC<PlayerJoinViewProps> = ({ onJoined, onGoAd
       </main>
 
       <footer className="relative z-10 text-center py-4 px-4 text-xs text-slate-500">
-        نص الليل · جلسات صحاب آمنة ومشفّرة
+        نص الليل · جلسات صحاب في الوقت الفعلي عبر Firestore
       </footer>
     </div>
   );

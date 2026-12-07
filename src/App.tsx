@@ -3,18 +3,58 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import { useEffect, useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { AdminDashboard } from './components/AdminDashboard';
 import { OfflineIndicator } from './components/OfflineIndicator';
 import { PlayerGameView } from './components/PlayerGameView';
 import { PlayerJoinView } from './components/PlayerJoinView';
-import { apiRequest } from './lib/api';
+import {
+  clearPlayerSession,
+  getSavedPlayerSession,
+  verifySavedPlayerSession,
+  type SavedPlayerSession,
+} from './lib/gameService';
+
+class AppErrorBoundary extends React.Component<
+  { children: React.ReactNode },
+  { hasError: boolean; message: string }
+> {
+  constructor(props: { children: React.ReactNode }) {
+    super(props);
+    this.state = { hasError: false, message: '' };
+  }
+
+  static getDerivedStateFromError(error: Error) {
+    return { hasError: true, message: error.message || 'حدث خطأ غير متوقع.' };
+  }
+
+  render() {
+    if (this.state.hasError) {
+      return (
+        <div className="min-h-screen bg-[#07080D] text-[#F4F1EA] flex items-center justify-center p-4">
+          <div className="max-w-sm w-full rounded-3xl bg-[#0E111A] border border-white/10 p-6 text-center space-y-4">
+            <h1 className="font-display text-xl font-bold">حصل خطأ في الاتصال بقاعدة البيانات</h1>
+            <p className="text-xs text-slate-400 break-words">{this.state.message}</p>
+            <button
+              type="button"
+              onClick={() => window.location.reload()}
+              className="w-full min-h-[44px] rounded-xl bg-amber-500 text-[#07080D] font-bold text-sm cursor-pointer"
+            >
+              إعادة المحاولة
+            </button>
+          </div>
+        </div>
+      );
+    }
+    return this.props.children;
+  }
+}
 
 export default function App() {
   const [route, setRoute] = useState<'player' | 'admin'>(() =>
     window.location.pathname.startsWith('/admin') ? 'admin' : 'player',
   );
-  const [activeSessionCode, setActiveSessionCode] = useState<string | null>(null);
+  const [playerSession, setPlayerSession] = useState<SavedPlayerSession | null>(null);
   const [booting, setBooting] = useState(true);
 
   useEffect(() => {
@@ -25,24 +65,20 @@ export default function App() {
     return () => window.removeEventListener('popstate', onPopState);
   }, []);
 
-  // Same-device auto-login via HttpOnly cookie
   useEffect(() => {
-    const checkMe = async () => {
-      try {
-        const res = await apiRequest<{
-          authenticated: boolean;
-          sessionCode?: string;
-        }>('/api/player/me');
-        if (res.authenticated && res.sessionCode) {
-          setActiveSessionCode(res.sessionCode);
+    const restoreSession = async () => {
+      const saved = getSavedPlayerSession();
+      if (saved) {
+        const valid = await verifySavedPlayerSession(saved);
+        if (valid) {
+          setPlayerSession(saved);
+        } else {
+          clearPlayerSession();
         }
-      } catch {
-        // Not logged in yet
-      } finally {
-        setBooting(false);
       }
+      setBooting(false);
     };
-    void checkMe();
+    void restoreSession();
   }, []);
 
   const navigateTo = (path: '/' | '/admin') => {
@@ -51,13 +87,13 @@ export default function App() {
   };
 
   return (
-    <>
+    <AppErrorBoundary>
       <OfflineIndicator />
       {route === 'admin' ? (
         <AdminDashboard
           onBackToPlayer={() => navigateTo('/')}
-          onJoinedAsPlayer={(code) => {
-            setActiveSessionCode(code);
+          onJoinedAsPlayer={(session) => {
+            setPlayerSession(session);
             navigateTo('/');
           }}
         />
@@ -65,18 +101,18 @@ export default function App() {
         <div className="min-h-screen bg-[#07080D] flex items-center justify-center text-sm text-slate-400">
           جاري تحميل نص الليل...
         </div>
-      ) : activeSessionCode ? (
+      ) : playerSession ? (
         <PlayerGameView
-          sessionCode={activeSessionCode}
-          onExit={() => setActiveSessionCode(null)}
+          playerSession={playerSession}
+          onExit={() => setPlayerSession(null)}
           onOpenAdmin={() => navigateTo('/admin')}
         />
       ) : (
         <PlayerJoinView
-          onJoined={(code) => setActiveSessionCode(code)}
+          onJoined={(session) => setPlayerSession(session)}
           onGoAdmin={() => navigateTo('/admin')}
         />
       )}
-    </>
+    </AppErrorBoundary>
   );
 }

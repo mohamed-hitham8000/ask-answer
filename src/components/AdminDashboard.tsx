@@ -1,5 +1,6 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
+  BookPlus,
   Check,
   Copy,
   Eye,
@@ -13,7 +14,7 @@ import {
   Plus,
   RefreshCw,
   Send,
-  Sparkles,
+  Shuffle,
   Square,
   Trash2,
   UserX,
@@ -21,13 +22,38 @@ import {
   VolumeX,
   X,
 } from 'lucide-react';
-import { apiRequest, setInMemoryAdminToken, setInMemoryPlayerToken } from '../lib/api';
-import type { AdminSessionDetail, AdminSessionSummary } from '../types';
+import { QUESTION_CATEGORIES, type QuestionCategory } from '../data/questionsBank';
+import {
+  addCustomBankQuestion,
+  adminDeleteAnswer,
+  adminDeleteChatMessage,
+  adminDeletePlayer,
+  adminJoinRoomAsPlayer,
+  adminResetPlayerCode,
+  adminTogglePlayerMute,
+  changeAdminPassword,
+  clearAdminSession,
+  createCustomRound,
+  createRoom,
+  endRoom,
+  generateBankDraftRound,
+  getSavedAdminSession,
+  loginAdmin,
+  startRoom,
+  subscribeToAdminRoom,
+  subscribeToCustomQuestions,
+  subscribeToRoomsList,
+  updateOrPublishRound,
+  updateRoomSettings,
+  type SavedPlayerSession,
+} from '../lib/gameService';
+import type { AdminSessionDetail, AdminSessionSummary, CustomQuestionDoc } from '../types';
 import { BrandLogo } from './BrandLogo';
+import { CustomQuestionsPanel } from './CustomQuestionsPanel';
 
 interface AdminDashboardProps {
   onBackToPlayer: () => void;
-  onJoinedAsPlayer: (sessionCode: string) => void;
+  onJoinedAsPlayer: (session: SavedPlayerSession) => void;
 }
 
 function statusArabic(status: string): string {
@@ -40,20 +66,22 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   onBackToPlayer,
   onJoinedAsPlayer,
 }) => {
-  const [checkingAuth, setCheckingAuth] = useState(true);
-  const [authenticated, setAuthenticated] = useState(false);
-  const [adminName, setAdminName] = useState('mohamed');
+  const savedAdmin = getSavedAdminSession();
+  const [authenticated, setAuthenticated] = useState(Boolean(savedAdmin));
+  const [adminName, setAdminName] = useState(savedAdmin?.username || 'mohamed');
 
   // Login form
-  const [loginUser, setLoginUser] = useState('mohamed');
+  const [loginUser, setLoginUser] = useState(import.meta.env.VITE_ADMIN_USERNAME || 'mohamed');
   const [loginPass, setLoginPass] = useState('');
   const [loginBusy, setLoginBusy] = useState(false);
   const [loginError, setLoginError] = useState<string | null>(null);
 
   // Dashboard state
+  const [adminTab, setAdminTab] = useState<'rooms' | 'questions'>('rooms');
   const [sessions, setSessions] = useState<AdminSessionSummary[]>([]);
   const [selectedCode, setSelectedCode] = useState<string | null>(null);
   const [detail, setDetail] = useState<AdminSessionDetail | null>(null);
+  const [customBankQuestions, setCustomBankQuestions] = useState<CustomQuestionDoc[]>([]);
   const [busyAction, setBusyAction] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
   const [actionSuccess, setActionSuccess] = useState<string | null>(null);
@@ -68,81 +96,48 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   const [currPass, setCurrPass] = useState('');
   const [newPass, setNewPass] = useState('');
 
-  // Question drafting
+  // Question bank & drafting
+  const [selectedCategory, setSelectedCategory] = useState<QuestionCategory | 'all'>('all');
   const [customQuestion, setCustomQuestion] = useState('');
   const [draftEdits, setDraftEdits] = useState<Record<string, string>>({});
   const [revealedCodes, setRevealedCodes] = useState<Record<string, boolean>>({});
   const [copiedCode, setCopiedCode] = useState<string | null>(null);
 
-  const loadSessions = useCallback(async () => {
-    const res = await apiRequest<{ sessions: AdminSessionSummary[] }>('/api/admin/sessions', {
-      authRole: 'admin',
-    });
-    setSessions(res.sessions);
-    setSelectedCode((prev) => {
-      if (prev && res.sessions.some((s) => s.code === prev)) return prev;
-      return res.sessions[0]?.code ?? null;
-    });
-  }, []);
-
-  const loadDetail = useCallback(async (code: string) => {
-    const res = await apiRequest<AdminSessionDetail>(`/api/admin/sessions/${code}`, {
-      authRole: 'admin',
-    });
-    setDetail(res);
-  }, []);
-
-  useEffect(() => {
-    const check = async () => {
-      try {
-        const res = await apiRequest<{ authenticated: boolean; username?: string }>('/api/admin/me', {
-          authRole: 'admin',
-        });
-        if (res.authenticated) {
-          setAuthenticated(true);
-          if (res.username) setAdminName(res.username);
-        }
-      } catch {
-        setAuthenticated(false);
-      } finally {
-        setCheckingAuth(false);
-      }
-    };
-    void check();
-  }, []);
-
   useEffect(() => {
     if (!authenticated) return;
-    void loadSessions();
-    const timer = setInterval(() => {
-      void loadSessions();
-    }, 3000);
-    return () => clearInterval(timer);
-  }, [authenticated, loadSessions]);
+    const unsubRooms = subscribeToRoomsList((rooms) => {
+      setSessions(rooms);
+      setSelectedCode((prev) => {
+        if (prev && rooms.some((r) => r.code === prev)) return prev;
+        return rooms[0]?.code ?? null;
+      });
+    });
+    const unsubQuestions = subscribeToCustomQuestions((items) => {
+      setCustomBankQuestions(items);
+    });
+    return () => {
+      unsubRooms();
+      unsubQuestions();
+    };
+  }, [authenticated]);
 
   useEffect(() => {
     if (!authenticated || !selectedCode) {
       setDetail(null);
       return;
     }
-    void loadDetail(selectedCode);
-    const timer = setInterval(() => {
-      void loadDetail(selectedCode);
-    }, 2000);
-    return () => clearInterval(timer);
-  }, [authenticated, selectedCode, loadDetail]);
+    const unsub = subscribeToAdminRoom(selectedCode, (nextDetail) => {
+      setDetail(nextDetail);
+    });
+    return () => unsub();
+  }, [authenticated, selectedCode]);
 
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
     setLoginBusy(true);
     setLoginError(null);
     try {
-      const res = await apiRequest<{ token: string; username: string }>('/api/admin/login', {
-        method: 'POST',
-        authRole: 'none',
-        body: { username: loginUser.trim(), password: loginPass },
-      });
-      setInMemoryAdminToken(res.token);
+      const res = await loginAdmin(loginUser, loginPass);
       setAdminName(res.username);
       setAuthenticated(true);
       setLoginPass('');
@@ -153,13 +148,8 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
     }
   };
 
-  const handleLogout = async () => {
-    try {
-      await apiRequest('/api/admin/logout', { method: 'POST', authRole: 'admin' });
-    } catch {
-      // ignore
-    }
-    setInMemoryAdminToken(null);
+  const handleLogout = () => {
+    clearAdminSession();
     setAuthenticated(false);
     setDetail(null);
     setSessions([]);
@@ -170,19 +160,14 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
     setBusyAction('create');
     setActionError(null);
     try {
-      const res = await apiRequest<{ session: AdminSessionSummary }>('/api/admin/sessions', {
-        method: 'POST',
-        authRole: 'admin',
-        body: {
-          autoStartCount: autoStartCountInput.trim() ? Number(autoStartCountInput.trim()) : null,
-          autoNextEnabled: createAutoNext,
-        },
+      const room = await createRoom({
+        autoStartCount: autoStartCountInput.trim() ? Number(autoStartCountInput.trim()) : null,
+        autoNextEnabled: createAutoNext,
       });
       setShowCreateModal(false);
       setAutoStartCountInput('');
-      await loadSessions();
-      setSelectedCode(res.session.code);
-      setActionSuccess(`تم إنشاء الغرفة بكود ${res.session.code}`);
+      setSelectedCode(room.code);
+      setActionSuccess(`تم إنشاء الغرفة بكود ${room.code}`);
     } catch (err) {
       setActionError(err instanceof Error ? err.message : 'تعذر إنشاء الغرفة.');
     } finally {
@@ -195,11 +180,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
     setBusyAction('pass');
     setActionError(null);
     try {
-      await apiRequest('/api/admin/change-password', {
-        method: 'POST',
-        authRole: 'admin',
-        body: { currentPassword: currPass, newPassword: newPass },
-      });
+      await changeAdminPassword(currPass, newPass);
       setShowPassModal(false);
       setCurrPass('');
       setNewPass('');
@@ -211,18 +192,12 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
     }
   };
 
-  const runSessionAction = async (
-    key: string,
-    fn: () => Promise<AdminSessionDetail>,
-    successMsg?: string,
-  ) => {
+  const runAction = async (key: string, fn: () => Promise<void>, successMsg?: string) => {
     setBusyAction(key);
     setActionError(null);
     setActionSuccess(null);
     try {
-      const updated = await fn();
-      setDetail(updated);
-      void loadSessions();
+      await fn();
       if (successMsg) setActionSuccess(successMsg);
     } catch (err) {
       setActionError(err instanceof Error ? err.message : 'حصل خطأ في تنفيذ الإجراء.');
@@ -240,14 +215,6 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
       // ignore
     }
   };
-
-  if (checkingAuth) {
-    return (
-      <div className="min-h-screen bg-[#07080D] flex items-center justify-center p-6">
-        <p className="text-sm text-slate-400">جاري التحقق من صلاحية المضيف...</p>
-      </div>
-    );
-  }
 
   if (!authenticated) {
     return (
@@ -321,7 +288,6 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
 
   return (
     <div className="min-h-screen bg-[#07080D] text-[#F4F1EA]">
-      {/* Admin Top Bar */}
       <header className="sticky top-0 z-30 bg-[#07080D]/90 backdrop-blur-md border-b border-white/10">
         <div className="max-w-6xl mx-auto px-4 h-16 flex items-center justify-between gap-3">
           <div className="flex items-center gap-3 min-w-0">
@@ -363,7 +329,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
 
             <button
               type="button"
-              onClick={() => void handleLogout()}
+              onClick={handleLogout}
               aria-label="تسجيل خروج"
               className="min-w-[42px] min-h-[42px] rounded-xl bg-white/[0.04] text-slate-400 hover:text-white flex items-center justify-center cursor-pointer"
             >
@@ -374,6 +340,33 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
       </header>
 
       <div className="max-w-6xl mx-auto px-4 py-6 space-y-5">
+        {/* Main Admin Tabs */}
+        <div className="flex flex-wrap items-center gap-2 border-b border-white/10 pb-3">
+          <button
+            type="button"
+            onClick={() => setAdminTab('rooms')}
+            className={`min-h-[42px] px-4 rounded-xl text-xs sm:text-sm font-bold transition-colors cursor-pointer ${
+              adminTab === 'rooms'
+                ? 'bg-amber-500 text-[#07080D]'
+                : 'bg-white/[0.04] text-slate-300 hover:bg-white/[0.08]'
+            }`}
+          >
+            الغرف والأرشيف ({sessions.length})
+          </button>
+          <button
+            type="button"
+            onClick={() => setAdminTab('questions')}
+            className={`min-h-[42px] px-4 rounded-xl text-xs sm:text-sm font-bold transition-colors inline-flex items-center gap-2 cursor-pointer ${
+              adminTab === 'questions'
+                ? 'bg-amber-500 text-[#07080D]'
+                : 'bg-white/[0.04] text-slate-300 hover:bg-white/[0.08]'
+            }`}
+          >
+            <BookPlus className="w-4 h-4" />
+            <span>بنك أسئلتي اليومي ({customBankQuestions.length})</span>
+          </button>
+        </div>
+
         {actionError && (
           <div role="alert" className="rounded-2xl bg-rose-500/10 border border-rose-500/30 px-4 py-3 text-sm text-rose-300 flex items-center justify-between gap-3">
             <span>{actionError}</span>
@@ -391,6 +384,16 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
           </div>
         )}
 
+        {adminTab === 'questions' ? (
+          <CustomQuestionsPanel
+            questions={customBankQuestions}
+            activeRoomCode={detail?.session.code ?? null}
+            activeRoomEnded={detail?.session.status === 'ended'}
+            onNotify={(msg) => setActionSuccess(msg)}
+            onError={(msg) => setActionError(msg || null)}
+            onPublishedToRoom={() => setAdminTab('rooms')}
+          />
+        ) : (
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
           {/* Sessions Sidebar */}
           <aside className="lg:col-span-4 rounded-3xl bg-[#0E111A] border border-white/10 p-4 space-y-3">
@@ -451,7 +454,6 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
               </div>
             ) : (
               <>
-                {/* Session Header & Controls */}
                 <section className="rounded-3xl bg-[#0E111A] border border-white/10 p-5 space-y-4">
                   <div className="flex flex-wrap items-center justify-between gap-3">
                     <div className="flex items-center gap-3">
@@ -479,14 +481,8 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                         onClick={() => {
                           setBusyAction('play_self');
                           setActionError(null);
-                          void apiRequest<{ token: string; sessionCode: string }>(
-                            `/api/admin/sessions/${detail.session.code}/join-as-player`,
-                            { method: 'POST', authRole: 'admin', body: {} },
-                          )
-                            .then((res) => {
-                              setInMemoryPlayerToken(res.token);
-                              onJoinedAsPlayer(res.sessionCode);
-                            })
+                          void adminJoinRoomAsPlayer(detail.session.code, adminName)
+                            .then((session) => onJoinedAsPlayer(session))
                             .catch((err) => {
                               setActionError(
                                 err instanceof Error ? err.message : 'تعذر الدخول كلاعب.',
@@ -505,12 +501,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                           type="button"
                           disabled={busyAction === 'start'}
                           onClick={() =>
-                            void runSessionAction('start', () =>
-                              apiRequest(`/api/admin/sessions/${detail.session.code}/start`, {
-                                method: 'POST',
-                                authRole: 'admin',
-                              }),
-                            )
+                            void runAction('start', () => startRoom(detail.session.code))
                           }
                           className="min-h-[44px] px-5 rounded-xl bg-emerald-500 text-[#07080D] font-bold text-sm hover:bg-emerald-400 inline-flex items-center gap-1.5 cursor-pointer"
                         >
@@ -524,12 +515,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                           type="button"
                           disabled={busyAction === 'end'}
                           onClick={() =>
-                            void runSessionAction('end', () =>
-                              apiRequest(`/api/admin/sessions/${detail.session.code}/end`, {
-                                method: 'POST',
-                                authRole: 'admin',
-                              }),
-                            )
+                            void runAction('end', () => endRoom(detail.session.code))
                           }
                           className="min-h-[44px] px-4 rounded-xl bg-rose-500/15 border border-rose-500/35 text-rose-300 font-bold text-xs hover:bg-rose-500/25 inline-flex items-center gap-1.5 cursor-pointer"
                         >
@@ -540,7 +526,6 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                     </div>
                   </div>
 
-                  {/* Settings strip */}
                   <div className="pt-3 border-t border-white/10 flex flex-wrap items-center justify-between gap-3 text-xs">
                     <div className="text-slate-400 flex items-center gap-2">
                       <span>الحالة: {statusArabic(detail.session.status)}</span>
@@ -556,11 +541,9 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                       type="button"
                       disabled={busyAction === 'toggleAutoNext'}
                       onClick={() =>
-                        void runSessionAction('toggleAutoNext', () =>
-                          apiRequest(`/api/admin/sessions/${detail.session.code}/settings`, {
-                            method: 'PATCH',
-                            authRole: 'admin',
-                            body: { autoNextEnabled: !detail.session.autoNextEnabled },
+                        void runAction('toggleAutoNext', () =>
+                          updateRoomSettings(detail.session.code, {
+                            autoNextEnabled: !detail.session.autoNextEnabled,
                           }),
                         )
                       }
@@ -575,34 +558,49 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                   </div>
                 </section>
 
-                {/* Question Composer (Active sessions) */}
+                {/* Question Bank & Composer */}
                 {detail.session.status !== 'ended' && (
                   <section className="rounded-3xl bg-[#0E111A] border border-white/10 p-5 space-y-4">
                     <div className="flex flex-wrap items-center justify-between gap-3">
-                      <h3 className="font-display text-base font-bold">إدارة الأسئلة</h3>
+                      <h3 className="font-display text-base font-bold">بنك الأسئلة وإدارة الجولات</h3>
                       <button
                         type="button"
                         disabled={busyAction === 'gen'}
                         onClick={() =>
-                          void runSessionAction(
+                          void runAction(
                             'gen',
-                            () =>
-                              apiRequest(`/api/admin/sessions/${detail.session.code}/rounds/generate`, {
-                                method: 'POST',
-                                authRole: 'admin',
-                                body: {},
-                              }),
-                            'تم توليد مسودة سؤال بـ Gemini — راجعها قبل النشر.',
+                            () => generateBankDraftRound(detail.session.code, selectedCategory),
+                            'تم اختيار سؤال جديد من البنك — راجعه قبل النشر.',
                           )
                         }
                         className="min-h-[44px] px-4 rounded-xl bg-amber-500 text-[#07080D] font-bold text-xs sm:text-sm hover:bg-amber-400 disabled:opacity-50 inline-flex items-center gap-2 cursor-pointer"
                       >
-                        <Sparkles className="w-4 h-4" />
-                        <span>{busyAction === 'gen' ? 'Gemini بيكتب السؤال...' : 'سؤال جديد بـ Gemini'}</span>
+                        <Shuffle className="w-4 h-4" />
+                        <span>سؤال جديد من البنك</span>
                       </button>
                     </div>
 
-                    {/* Draft Previews (editable/regeneratable before showing to players) */}
+                    {/* Category Filter Tabs */}
+                    <div className="flex flex-wrap gap-1.5">
+                      {QUESTION_CATEGORIES.map((cat) => {
+                        const active = selectedCategory === cat.id;
+                        return (
+                          <button
+                            key={cat.id}
+                            type="button"
+                            onClick={() => setSelectedCategory(cat.id)}
+                            className={`min-h-[36px] px-3 rounded-xl text-xs font-bold transition-colors cursor-pointer ${
+                              active
+                                ? 'bg-amber-500/20 border border-amber-500/50 text-amber-200'
+                                : 'bg-white/[0.04] border border-white/10 text-slate-300 hover:bg-white/[0.08]'
+                            }`}
+                          >
+                            {cat.label}
+                          </button>
+                        );
+                      })}
+                    </div>
+
                     {draftRounds.map((draft) => {
                       const draftVal = draftEdits[draft.id] ?? draft.question;
                       return (
@@ -612,7 +610,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                         >
                           <div className="flex items-center justify-between text-xs text-amber-300 font-bold">
                             <span>مسودة جولة {draft.roundNumber} (لسه مظهرتش للاعبين)</span>
-                            <span>{draft.source === 'gemini' ? 'مولد بـ Gemini' : 'سؤال مخصص'}</span>
+                            <span>{draft.source === 'bank' ? 'من بنك الأسئلة' : 'سؤال مخصص'}</span>
                           </div>
                           <textarea
                             rows={2}
@@ -628,17 +626,13 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                               type="button"
                               disabled={busyAction === `pub_${draft.id}`}
                               onClick={() =>
-                                void runSessionAction(
+                                void runAction(
                                   `pub_${draft.id}`,
                                   () =>
-                                    apiRequest(
-                                      `/api/admin/sessions/${detail.session.code}/rounds/${draft.id}`,
-                                      {
-                                        method: 'PATCH',
-                                        authRole: 'admin',
-                                        body: { question: draftVal, publish: true },
-                                      },
-                                    ),
+                                    updateOrPublishRound(detail.session.code, draft.id, {
+                                      question: draftVal,
+                                      publish: true,
+                                    }),
                                   'تم نشر السؤال لكل اللاعبين!',
                                 )
                               }
@@ -652,44 +646,35 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                               type="button"
                               disabled={busyAction === `regen_${draft.id}`}
                               onClick={() =>
-                                void runSessionAction(`regen_${draft.id}`, async () => {
-                                  const res = await apiRequest<AdminSessionDetail>(
-                                    `/api/admin/sessions/${detail.session.code}/rounds/generate`,
-                                    {
-                                      method: 'POST',
-                                      authRole: 'admin',
-                                      body: { roundId: draft.id },
-                                    },
+                                void runAction(`regen_${draft.id}`, async () => {
+                                  await generateBankDraftRound(
+                                    detail.session.code,
+                                    selectedCategory,
+                                    draft.id,
                                   );
                                   setDraftEdits((prev) => {
                                     const copy = { ...prev };
                                     delete copy[draft.id];
                                     return copy;
                                   });
-                                  return res;
                                 })
                               }
                               className="min-h-[42px] px-3.5 rounded-xl bg-white/[0.07] text-slate-200 font-bold text-xs hover:bg-white/12 inline-flex items-center gap-1.5 cursor-pointer"
                             >
                               <RefreshCw className="w-3.5 h-3.5" />
-                              <span>إعادة توليد</span>
+                              <span>سؤال تاني من البنك</span>
                             </button>
 
                             <button
                               type="button"
                               disabled={busyAction === `save_${draft.id}`}
                               onClick={() =>
-                                void runSessionAction(
+                                void runAction(
                                   `save_${draft.id}`,
                                   () =>
-                                    apiRequest(
-                                      `/api/admin/sessions/${detail.session.code}/rounds/${draft.id}`,
-                                      {
-                                        method: 'PATCH',
-                                        authRole: 'admin',
-                                        body: { question: draftVal },
-                                      },
-                                    ),
+                                    updateOrPublishRound(detail.session.code, draft.id, {
+                                      question: draftVal,
+                                    }),
                                   'تم حفظ التعديل.',
                                 )
                               }
@@ -702,7 +687,6 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                       );
                     })}
 
-                    {/* Custom Question Input */}
                     <div className="space-y-2.5 pt-2 border-t border-white/10">
                       <label htmlFor="custom-q" className="block text-xs font-bold text-slate-300">
                         أو اكتب سؤال من عندك
@@ -721,17 +705,9 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                           type="button"
                           disabled={!customQuestion.trim() || busyAction === 'custom_pub'}
                           onClick={() =>
-                            void runSessionAction('custom_pub', async () => {
-                              const res = await apiRequest<AdminSessionDetail>(
-                                `/api/admin/sessions/${detail.session.code}/rounds`,
-                                {
-                                  method: 'POST',
-                                  authRole: 'admin',
-                                  body: { question: customQuestion.trim(), publishNow: true },
-                                },
-                              );
+                            void runAction('custom_pub', async () => {
+                              await createCustomRound(detail.session.code, customQuestion, true);
                               setCustomQuestion('');
-                              return res;
                             })
                           }
                           className="min-h-[42px] px-4 rounded-xl bg-white/10 hover:bg-white/15 text-xs font-bold text-[#F4F1EA] disabled:opacity-45 cursor-pointer"
@@ -740,19 +716,35 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                         </button>
                         <button
                           type="button"
+                          disabled={!customQuestion.trim() || busyAction === 'custom_pub_save'}
+                          onClick={() =>
+                            void runAction(
+                              'custom_pub_save',
+                              async () => {
+                                const text = customQuestion.trim();
+                                await createCustomRound(detail.session.code, text, true);
+                                try {
+                                  const cat = selectedCategory === 'all' ? 'bold' : selectedCategory;
+                                  await addCustomBankQuestion(text, cat);
+                                } catch {
+                                  // Ignore duplicate if already in bank
+                                }
+                                setCustomQuestion('');
+                              },
+                              'تم نشر السؤال وحفظه في بنك أسئلتك اليومي!',
+                            )
+                          }
+                          className="min-h-[42px] px-4 rounded-xl bg-amber-500/15 border border-amber-500/35 hover:bg-amber-500/25 text-xs font-bold text-amber-300 disabled:opacity-45 cursor-pointer"
+                        >
+                          نشر + حفظ في بنكي
+                        </button>
+                        <button
+                          type="button"
                           disabled={!customQuestion.trim() || busyAction === 'custom_draft'}
                           onClick={() =>
-                            void runSessionAction('custom_draft', async () => {
-                              const res = await apiRequest<AdminSessionDetail>(
-                                `/api/admin/sessions/${detail.session.code}/rounds`,
-                                {
-                                  method: 'POST',
-                                  authRole: 'admin',
-                                  body: { question: customQuestion.trim(), publishNow: false },
-                                },
-                              );
+                            void runAction('custom_draft', async () => {
+                              await createCustomRound(detail.session.code, customQuestion, false);
                               setCustomQuestion('');
-                              return res;
                             })
                           }
                           className="min-h-[42px] px-4 rounded-xl border border-white/15 text-xs font-medium text-slate-300 hover:bg-white/[0.05] disabled:opacity-45 cursor-pointer"
@@ -808,17 +800,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                               <button
                                 type="button"
                                 onClick={() =>
-                                  void runSessionAction(`rc_${p.id}`, async () => {
-                                    const res = await apiRequest<{
-                                      returnCode: string;
-                                      detail: AdminSessionDetail;
-                                    }>(
-                                      `/api/admin/sessions/${detail.session.code}/players/${p.id}/reset-code`,
-                                      { method: 'POST', authRole: 'admin' },
-                                    );
+                                  void runAction(`rc_${p.id}`, async () => {
+                                    const nextCode = await adminResetPlayerCode(detail.session.code, p.id);
                                     setRevealedCodes((prev) => ({ ...prev, [p.id]: true }));
-                                    setActionSuccess(`كود الرجوع الجديد لـ ${p.username}: ${res.returnCode}`);
-                                    return res.detail;
+                                    setActionSuccess(`كود الرجوع الجديد لـ ${p.username}: ${nextCode}`);
                                   })
                                 }
                                 title="إعادة تعيين كود الرجوع"
@@ -831,15 +816,8 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                               <button
                                 type="button"
                                 onClick={() =>
-                                  void runSessionAction(`mute_${p.id}`, () =>
-                                    apiRequest(
-                                      `/api/admin/sessions/${detail.session.code}/players/${p.id}/mute`,
-                                      {
-                                        method: 'POST',
-                                        authRole: 'admin',
-                                        body: { muted: !p.isMuted },
-                                      },
-                                    ),
+                                  void runAction(`mute_${p.id}`, () =>
+                                    adminTogglePlayerMute(detail.session.code, p.id, !p.isMuted),
                                   )
                                 }
                                 className={`min-h-[38px] px-2.5 rounded-xl text-xs inline-flex items-center gap-1 cursor-pointer ${
@@ -855,11 +833,8 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                               <button
                                 type="button"
                                 onClick={() =>
-                                  void runSessionAction(`delp_${p.id}`, () =>
-                                    apiRequest(
-                                      `/api/admin/sessions/${detail.session.code}/players/${p.id}`,
-                                      { method: 'DELETE', authRole: 'admin' },
-                                    ),
+                                  void runAction(`delp_${p.id}`, () =>
+                                    adminDeletePlayer(detail.session.code, p.id),
                                   )
                                 }
                                 aria-label={`حذف ${p.username}`}
@@ -875,7 +850,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                   )}
                 </section>
 
-                {/* Rounds & Answers Inspector (Admin sees all answers even before reveal) */}
+                {/* Rounds & Answers Inspector */}
                 <section className="rounded-3xl bg-[#0E111A] border border-white/10 p-5 space-y-4">
                   <h3 className="font-display text-base font-bold">
                     الجولات والإجابات ({activeOrPastRounds.length})
@@ -902,15 +877,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                               <button
                                 type="button"
                                 onClick={() =>
-                                  void runSessionAction(`rev_${round.id}`, () =>
-                                    apiRequest(
-                                      `/api/admin/sessions/${detail.session.code}/rounds/${round.id}`,
-                                      {
-                                        method: 'PATCH',
-                                        authRole: 'admin',
-                                        body: { revealNow: true },
-                                      },
-                                    ),
+                                  void runAction(`rev_${round.id}`, () =>
+                                    updateOrPublishRound(detail.session.code, round.id, {
+                                      revealNow: true,
+                                    }),
                                   )
                                 }
                                 className="min-h-[36px] px-3 rounded-xl bg-amber-500/15 border border-amber-500/35 text-amber-300 text-xs font-bold hover:bg-amber-500/25 cursor-pointer"
@@ -941,11 +911,8 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                                     <button
                                       type="button"
                                       onClick={() =>
-                                        void runSessionAction(`dela_${ans.id}`, () =>
-                                          apiRequest(
-                                            `/api/admin/sessions/${detail.session.code}/answers/${ans.id}`,
-                                            { method: 'DELETE', authRole: 'admin' },
-                                          ),
+                                        void runAction(`dela_${ans.id}`, () =>
+                                          adminDeleteAnswer(detail.session.code, ans.id),
                                         )
                                       }
                                       aria-label="حذف الإجابة"
@@ -986,11 +953,8 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                           <button
                             type="button"
                             onClick={() =>
-                              void runSessionAction(`delm_${msg.id}`, () =>
-                                apiRequest(
-                                  `/api/admin/sessions/${detail.session.code}/chat/${msg.id}`,
-                                  { method: 'DELETE', authRole: 'admin' },
-                                ),
+                              void runAction(`delm_${msg.id}`, () =>
+                                adminDeleteChatMessage(detail.session.code, msg.id),
                               )
                             }
                             aria-label="حذف الرسالة"
@@ -1007,6 +971,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
             )}
           </main>
         </div>
+        )}
       </div>
 
       {/* Create Session Modal */}
@@ -1046,7 +1011,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
 
               <label className="flex items-center justify-between gap-3 p-3 rounded-xl bg-white/[0.03] border border-white/10 cursor-pointer">
                 <span className="text-xs font-bold text-slate-200">
-                  توليد السؤال التالي تلقائياً بعد 30 ثانية من ظهور الإجابات
+                  اختيار السؤال التالي تلقائياً من البنك بعد 30 ثانية من ظهور الإجابات
                 </span>
                 <input
                   type="checkbox"

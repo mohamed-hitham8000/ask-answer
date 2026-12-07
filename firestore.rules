@@ -1,13 +1,227 @@
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
-    // Zero-Trust Server-Enforced Architecture:
-    // All reads and writes go exclusively through the Express server API,
-    // which validates player session tokens, hides unrevealed answers,
-    // enforces rate limits, and protects admin credentials.
-    // Direct client reads and writes to Firestore are strictly denied.
+    // Global default deny
     match /{document=**} {
       allow read, write: if false;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidRoomCode(code) {
+      return code is string && code.size() == 5 && code.matches('^[A-Z2-9]{5}$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidRoom(data, roomCode) {
+      return data.keys().hasAll(['code', 'status', 'autoNextEnabled', 'createdAt'])
+        && data.keys().hasOnly([
+          'code', 'status', 'autoStartCount', 'autoStartAt',
+          'autoNextEnabled', 'createdAt', 'startedAt', 'endedAt',
+          'activeRoundId', 'activeVoteId'
+        ])
+        && data.code == roomCode
+        && data.status in ['lobby', 'playing', 'ended']
+        && data.autoNextEnabled is bool
+        && data.createdAt is number;
+    }
+
+    function isValidPlayer(data, roomCode) {
+      return data.keys().hasAll([
+        'id', 'roomCode', 'username', 'usernameLower', 'returnCode',
+        'isMuted', 'isDeleted', 'joinedAt', 'lastSeenAt'
+      ])
+      && data.keys().hasOnly([
+        'id', 'roomCode', 'username', 'usernameLower', 'returnCode',
+        'isMuted', 'isDeleted', 'joinedAt', 'lastSeenAt', 'lastVoteRequestedAt'
+      ])
+      && isValidId(data.id)
+      && data.roomCode == roomCode
+      && data.username is string && data.username.size() >= 2 && data.username.size() <= 24
+      && data.usernameLower is string && data.usernameLower.size() >= 2 && data.usernameLower.size() <= 24
+      && data.returnCode is string && data.returnCode.size() == 4
+      && data.isMuted is bool
+      && data.isDeleted is bool
+      && data.joinedAt is number
+      && data.lastSeenAt is number;
+    }
+
+    function isValidRound(data, roomCode) {
+      return data.keys().hasAll([
+        'id', 'roomCode', 'roundNumber', 'question', 'category', 'source', 'status', 'createdAt'
+      ])
+      && data.keys().hasOnly([
+        'id', 'roomCode', 'roundNumber', 'question', 'category', 'source', 'status',
+        'createdAt', 'publishedAt', 'deadlineAt', 'revealedAt', 'revealReason', 'autoNextAt'
+      ])
+      && isValidId(data.id)
+      && data.roomCode == roomCode
+      && data.roundNumber is int && data.roundNumber >= 1
+      && data.question is string && data.question.size() >= 3 && data.question.size() <= 400
+      && data.category is string && data.category.size() <= 32
+      && data.source in ['bank', 'custom']
+      && data.status in ['draft', 'active', 'revealed']
+      && data.createdAt is number;
+    }
+
+    function isValidAnswer(data, roomCode) {
+      return data.keys().hasAll([
+        'id', 'roomCode', 'roundId', 'playerId', 'username', 'text', 'submittedAt', 'isLate'
+      ])
+      && data.keys().hasOnly([
+        'id', 'roomCode', 'roundId', 'playerId', 'username', 'text', 'submittedAt', 'isLate'
+      ])
+      && isValidId(data.id)
+      && data.roomCode == roomCode
+      && isValidId(data.roundId)
+      && isValidId(data.playerId)
+      && data.username is string && data.username.size() >= 2 && data.username.size() <= 24
+      && data.text is string && data.text.size() >= 1 && data.text.size() <= 500
+      && data.submittedAt is number
+      && data.isLate is bool;
+    }
+
+    function isValidReaction(data, roomCode) {
+      return data.keys().hasAll([
+        'id', 'roomCode', 'roundId', 'answerId', 'playerId', 'emoji', 'createdAt'
+      ])
+      && data.keys().hasOnly([
+        'id', 'roomCode', 'roundId', 'answerId', 'playerId', 'emoji', 'createdAt'
+      ])
+      && isValidId(data.id)
+      && data.roomCode == roomCode
+      && isValidId(data.roundId)
+      && isValidId(data.answerId)
+      && isValidId(data.playerId)
+      && data.emoji in ['😂', '🔥', '😳']
+      && data.createdAt is number;
+    }
+
+    function isValidChatMessage(data, roomCode) {
+      return data.keys().hasAll(['id', 'roomCode', 'playerId', 'username', 'text', 'createdAt'])
+      && data.keys().hasOnly(['id', 'roomCode', 'playerId', 'username', 'text', 'createdAt'])
+      && isValidId(data.id)
+      && data.roomCode == roomCode
+      && isValidId(data.playerId)
+      && data.username is string && data.username.size() >= 2 && data.username.size() <= 24
+      && data.text is string && data.text.size() >= 1 && data.text.size() <= 500
+      && data.createdAt is number;
+    }
+
+    function isValidVote(data, roomCode) {
+      return data.keys().hasAll([
+        'id', 'roomCode', 'requesterId', 'requesterName', 'status', 'votes', 'createdAt', 'expiresAt'
+      ])
+      && data.keys().hasOnly([
+        'id', 'roomCode', 'requesterId', 'requesterName', 'status', 'votes', 'createdAt', 'expiresAt'
+      ])
+      && isValidId(data.id)
+      && data.roomCode == roomCode
+      && isValidId(data.requesterId)
+      && data.requesterName is string && data.requesterName.size() >= 2 && data.requesterName.size() <= 24
+      && data.status in ['active', 'passed', 'failed']
+      && data.votes is map
+      && data.createdAt is number
+      && data.expiresAt is number;
+    }
+
+    function isValidCustomQuestion(data, questionId) {
+      return data.keys().hasAll(['id', 'text', 'category', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'text', 'category', 'createdAt', 'updatedAt'])
+        && isValidId(data.id)
+        && data.id == questionId
+        && data.text is string && data.text.size() >= 3 && data.text.size() <= 400
+        && data.category in ['light', 'awkward', 'bold', 'midnight']
+        && data.createdAt is number
+        && data.updatedAt is number;
+    }
+
+    match /test/connection {
+      allow get: if true;
+    }
+
+    match /rooms_meta/admin {
+      allow get: if true;
+      allow create, update: if incoming().keys().hasAll(['username', 'passwordHash', 'updatedAt'])
+        && incoming().keys().hasOnly(['username', 'passwordHash', 'updatedAt'])
+        && incoming().username is string && incoming().username.size() <= 32
+        && incoming().passwordHash is string && incoming().passwordHash.size() == 64
+        && incoming().updatedAt is number;
+    }
+
+    match /custom_questions/{questionId} {
+      allow get, list: if true;
+      allow create: if isValidId(questionId) && isValidCustomQuestion(incoming(), questionId);
+      allow update: if isValidId(questionId)
+        && isValidCustomQuestion(incoming(), questionId)
+        && incoming().id == existing().id
+        && incoming().createdAt == existing().createdAt;
+      allow delete: if isValidId(questionId);
+    }
+
+    match /rooms/{roomCode} {
+      allow get, list: if true;
+      allow create: if isValidRoomCode(roomCode) && isValidRoom(incoming(), roomCode);
+      allow update: if isValidRoomCode(roomCode)
+        && isValidRoom(incoming(), roomCode)
+        && incoming().code == existing().code
+        && incoming().createdAt == existing().createdAt;
+
+      match /players/{playerId} {
+        allow get, list: if true;
+        allow create: if isValidRoomCode(roomCode) && isValidId(playerId)
+          && isValidPlayer(incoming(), roomCode);
+        allow update: if isValidRoomCode(roomCode) && isValidId(playerId)
+          && isValidPlayer(incoming(), roomCode)
+          && incoming().id == existing().id
+          && incoming().roomCode == existing().roomCode;
+      }
+
+      match /rounds/{roundId} {
+        allow get, list: if true;
+        allow create: if isValidRoomCode(roomCode) && isValidId(roundId)
+          && isValidRound(incoming(), roomCode);
+        allow update: if isValidRoomCode(roomCode) && isValidId(roundId)
+          && isValidRound(incoming(), roomCode)
+          && incoming().id == existing().id
+          && incoming().roomCode == existing().roomCode;
+      }
+
+      match /answers/{answerId} {
+        allow get, list: if true;
+        allow create: if isValidRoomCode(roomCode) && isValidId(answerId)
+          && isValidAnswer(incoming(), roomCode);
+        allow delete: if isValidRoomCode(roomCode) && isValidId(answerId);
+      }
+
+      match /reactions/{reactionId} {
+        allow get, list: if true;
+        allow create, update: if isValidRoomCode(roomCode) && isValidId(reactionId)
+          && isValidReaction(incoming(), roomCode);
+        allow delete: if isValidRoomCode(roomCode) && isValidId(reactionId);
+      }
+
+      match /chat/{messageId} {
+        allow get, list: if true;
+        allow create: if isValidRoomCode(roomCode) && isValidId(messageId)
+          && isValidChatMessage(incoming(), roomCode);
+        allow delete: if isValidRoomCode(roomCode) && isValidId(messageId);
+      }
+
+      match /votes/{voteId} {
+        allow get, list: if true;
+        allow create, update: if isValidRoomCode(roomCode) && isValidId(voteId)
+          && isValidVote(incoming(), roomCode);
+      }
     }
   }
 }
