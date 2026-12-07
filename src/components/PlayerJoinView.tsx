@@ -329,7 +329,7 @@ export const PlayerJoinView: React.FC<PlayerJoinViewProps> = ({ onJoined, onGoAd
       </main>
 
       <footer className="relative z-10 text-center py-4 px-4 text-xs text-slate-500">
-        نص الليل · جلسات صحاب في الوقت الفعلي عبر Firestore
+        نص الليل · جلسات صحاب في الوقت الفعلي · <span dir="ltr">mohamed studio</span>
       </footer>
     </div>
   );
